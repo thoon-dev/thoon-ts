@@ -1,0 +1,17 @@
+{
+  "name": "@thoon-sdk/core",
+  "version": "0.1.0-experimental",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./attribution": "./src/filename-attribution.ts",
+    "./feed": "./src/feed.ts",
+    "./node": "./src/node.ts",
+    "./wrapper": "./src/wrapper.ts"
+  },
+  "scripts": {
+    "typecheck": "bun check -b"
+  }
+}

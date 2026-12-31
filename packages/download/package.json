@@ -1,0 +1,19 @@
+{
+  "name": "@thoon-sdk/download",
+  "version": "0.1.0-experimental",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "./src/download-worker.ts"
+  ],
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "bun check -b"
+  },
+  "dependencies": {
+    "@thoon-sdk/core": "workspace:*",
+    "@ui-sdk/core": "0.1.0-beta.26"
+  }
+}

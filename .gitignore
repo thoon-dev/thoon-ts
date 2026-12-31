@@ -1,0 +1,4 @@
+node_modules/
+.tsbuild/
+*.tsbuildinfo
+.DS_Store

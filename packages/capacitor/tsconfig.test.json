@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.bun.json",
+  "compilerOptions": {
+    "outDir": ".tsbuild/test"
+  },
+  "include": ["src/**/*.test.ts"],
+  "references": [
+    { "path": "./tsconfig.src.json" },
+    { "path": "../core/tsconfig.src.json" }
+  ]
+}

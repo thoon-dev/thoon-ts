@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": [],
+    "outDir": ".tsbuild/src"
+  },
+  "include": ["src/**/*"],
+  "exclude": ["src/node.ts", "src/**/*.test.ts"]
+}

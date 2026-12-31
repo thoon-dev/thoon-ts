@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": [],
+    "outDir": ".tsbuild/src"
+  },
+  "references": [{ "path": "../core/tsconfig.src.json" }],
+  "include": ["src/**/*"],
+  "exclude": ["src/**/*.test.ts", "src/test-fixtures.ts"]
+}

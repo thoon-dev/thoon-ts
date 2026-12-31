@@ -1,0 +1,29 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "./packages/core"
+    },
+    {
+      "path": "./packages/download"
+    },
+    {
+      "path": "./packages/electron"
+    },
+    {
+      "path": "./packages/tauri"
+    },
+    {
+      "path": "./packages/nsh"
+    },
+    {
+      "path": "./packages/expo"
+    },
+    {
+      "path": "./packages/capacitor"
+    },
+    {
+      "path": "./packages/cordova"
+    }
+  ]
+}
