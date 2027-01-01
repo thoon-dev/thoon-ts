@@ -164,4 +164,23 @@ describe("@thoon-sdk/cordova", () => {
     expect([a, b]).toEqual([{ status: "current" }, { status: "current" }]);
     expect(calls).toBe(1);
   });
+
+  test("passes deploymentKey to codePush.checkForUpdate", async () => {
+    let seenKey: string | undefined;
+    const { client } = makeClient();
+    const updater = createThoonCordovaUpdater({
+      client,
+      deploymentKey: "dep_beta_123",
+      codePush: {
+        checkForUpdate: async (key) => {
+          seenKey = key;
+          return null;
+        },
+        sync: async () => 0,
+        notifyApplicationReady: async () => {},
+      },
+    });
+    expect(await updater.checkNow()).toEqual({ status: "current" });
+    expect(seenKey).toBe("dep_beta_123");
+  });
 });

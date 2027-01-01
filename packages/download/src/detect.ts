@@ -2,7 +2,7 @@ import { acceptedArchs, normalizeArch, normalizePlatform } from "@thoon-sdk/core
 import type {
   DetectedClient,
   DownloadArch,
-  DownloadAsset,
+  ThoonAsset,
   DownloadPlatform,
   LinuxPackageHint,
 } from "./types";
@@ -147,7 +147,7 @@ function extensionScore(
   return EXTENSION_SCORES[platform]?.find(([pattern]) => pattern.test(fileName))?.[1] ?? 0;
 }
 
-export function isInstallerAsset(asset: DownloadAsset): boolean {
+export function isInstallerAsset(asset: ThoonAsset): boolean {
   return (
     !EXCLUDED_KINDS.has(asset.kind.trim().toLowerCase()) &&
     (asset.component === null || asset.component.trim().toLowerCase() === "main") &&
@@ -160,9 +160,9 @@ export function isInstallerAsset(asset: DownloadAsset): boolean {
  * If the platform could not be detected, it returns a best guess.
  */
 export function pickBestAsset(
-  assets: readonly DownloadAsset[],
+  assets: readonly ThoonAsset[],
   target: DetectedClient,
-): DownloadAsset | null {
+): ThoonAsset | null {
   if (target.platform === "ios" || target.platform === "android") return null;
 
   // Convert browser UA tokens ("arm64", "x64") to canonical feed archs ("aarch64", "x86_64").
@@ -172,7 +172,7 @@ export function pickBestAsset(
       ? acceptedArchs(target.platform, targetArch)
       : null;
 
-  let best: DownloadAsset | null = null;
+  let best: ThoonAsset | null = null;
   let bestScore = -1;
 
   for (const asset of assets) {
@@ -220,7 +220,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   linux: "Linux",
 };
 
-export function formatAssetLabel(asset: DownloadAsset): string {
+export function formatAssetLabel(asset: ThoonAsset): string {
   const platform = normalizePlatform(asset.platform);
   const isMac = platform === "darwin";
   const archLabels: Record<string, string> = {

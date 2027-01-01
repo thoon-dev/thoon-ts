@@ -3,13 +3,41 @@
   "version": "0.1.0-experimental",
   "private": true,
   "type": "module",
+  "license": "MIT",
   "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/thoon-dev/thoon-ts.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://docs.thoon.dev",
+  "bugs": {
+    "url": "https://github.com/thoon-dev/thoon-ts/issues"
+  },
+  "files": [
+    "dist"
+  ],
   "exports": {
-    ".": "./src/index.ts",
-    "./attribution": "./src/filename-attribution.ts",
-    "./feed": "./src/feed.ts",
-    "./node": "./src/node.ts",
-    "./wrapper": "./src/wrapper.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./attribution": {
+      "types": "./dist/filename-attribution.d.ts",
+      "import": "./dist/filename-attribution.js"
+    },
+    "./feed": {
+      "types": "./dist/feed.d.ts",
+      "import": "./dist/feed.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    },
+    "./internal": {
+      "types": "./dist/wrapper.d.ts",
+      "import": "./dist/wrapper.js"
+    }
   },
   "scripts": {
     "typecheck": "bun check -b"

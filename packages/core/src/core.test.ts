@@ -28,7 +28,7 @@ import {
   type ThoonClientOptions,
   ThoonSdkError,
 } from "./index";
-import { detectInstallSource, fileStorage } from "./node";
+import { detectInstallSource, createNodeClient, fileStorage } from "./node";
 import { memoryStorage } from "./storage";
 import { createCheckRunner, retryAsync } from "./wrapper";
 
@@ -124,35 +124,35 @@ describe("options", () => {
 
   test("addresses follow the API, and a custom domain leaves out workspace and project", () => {
     const own = createThoonClient(base);
-    expect(own.feedUrl()).toBe("https://api.thoon.dev/u/acme/desktop");
-    expect(own.feedUrl("beta")).toBe("https://api.thoon.dev/u/acme/desktop/ch/beta");
-    expect(own.nshManifestUrl()).toBe("https://api.thoon.dev/u/acme/desktop/nsh/latest.json");
-    expect(own.nshManifestUrl("beta")).toBe("https://api.thoon.dev/u/acme/desktop/nsh/beta/latest.json");
-    expect(own.capacitorManifestUrl()).toBe("https://api.thoon.dev/u/acme/desktop/capacitor.json");
-    expect(own.capacitorManifestUrl("beta")).toBe("https://api.thoon.dev/u/acme/desktop/ch/beta/capacitor.json");
-    expect(own.expoManifestUrl()).toBe("https://api.thoon.dev/u/acme/desktop/expo.json");
-    expect(own.expoManifestUrl("beta")).toBe("https://api.thoon.dev/u/acme/desktop/ch/beta/expo.json");
-    expect(own.codepushManifestUrl()).toBe("https://api.thoon.dev/u/acme/desktop/codepush.json");
-    expect(own.codepushManifestUrl("beta")).toBe("https://api.thoon.dev/u/acme/desktop/ch/beta/codepush.json");
-    expect(own.githubReleasesManifestUrl()).toBe("https://api.thoon.dev/u/acme/desktop/github-releases.json");
-    expect(own.githubReleasesManifestUrl("beta")).toBe("https://api.thoon.dev/u/acme/desktop/ch/beta/github-releases.json");
-    expect(own.autoupdaterNetManifestUrl()).toBe("https://api.thoon.dev/u/acme/desktop/autoupdater.xml");
-    expect(own.update4jManifestUrl("beta")).toBe("https://api.thoon.dev/u/acme/desktop/ch/beta/update4j.xml");
+    expect(own.urls().base).toBe("https://api.thoon.dev/u/acme/desktop");
+    expect(own.urls("beta").base).toBe("https://api.thoon.dev/u/acme/desktop/ch/beta");
+    expect(own.urls().nshManifest).toBe("https://api.thoon.dev/u/acme/desktop/nsh/latest.json");
+    expect(own.urls("beta").nshManifest).toBe("https://api.thoon.dev/u/acme/desktop/nsh/beta/latest.json");
+    expect(own.urls().capacitorManifest).toBe("https://api.thoon.dev/u/acme/desktop/capacitor.json");
+    expect(own.urls("beta").capacitorManifest).toBe("https://api.thoon.dev/u/acme/desktop/ch/beta/capacitor.json");
+    expect(own.urls().expoManifest).toBe("https://api.thoon.dev/u/acme/desktop/expo.json");
+    expect(own.urls("beta").expoManifest).toBe("https://api.thoon.dev/u/acme/desktop/ch/beta/expo.json");
+    expect(own.urls().codepushManifest).toBe("https://api.thoon.dev/u/acme/desktop/codepush.json");
+    expect(own.urls("beta").codepushManifest).toBe("https://api.thoon.dev/u/acme/desktop/ch/beta/codepush.json");
+    expect(own.urls().githubReleasesManifest).toBe("https://api.thoon.dev/u/acme/desktop/github-releases.json");
+    expect(own.urls("beta").githubReleasesManifest).toBe("https://api.thoon.dev/u/acme/desktop/ch/beta/github-releases.json");
+    expect(own.urls().autoupdaterNetManifest).toBe("https://api.thoon.dev/u/acme/desktop/autoupdater.xml");
+    expect(own.urls("beta").update4jManifest).toBe("https://api.thoon.dev/u/acme/desktop/ch/beta/update4j.xml");
     expect(own.crashWebhookUrl("sentry")).toBe("https://api.thoon.dev/c/desktop/ingest/sentry?org=acme");
     expect(own.crashWebhookUrl("Sentry")).toBe("https://api.thoon.dev/c/desktop/ingest/sentry?org=acme");
     expect(own.crashWebhookUrl("/bugsnag/")).toBe("https://api.thoon.dev/c/desktop/ingest/bugsnag?org=acme");
     expect(() => own.crashWebhookUrl("a/b")).toThrow("provider");
-    expect(() => own.feedUrl("a/b")).toThrow("channel");
+    expect(() => own.urls("a/b")).toThrow("channel");
 
     const custom = createThoonClient({ ...base, feedBaseUrl: "https://updates.acme.com/", channel: "beta" });
-    expect(custom.feedUrl()).toBe("https://updates.acme.com/ch/beta");
-    expect(custom.nshManifestUrl()).toBe("https://updates.acme.com/nsh/beta/latest.json");
-    expect(custom.capacitorManifestUrl()).toBe("https://updates.acme.com/ch/beta/capacitor.json");
-    expect(custom.expoManifestUrl()).toBe("https://updates.acme.com/ch/beta/expo.json");
-    expect(custom.codepushManifestUrl()).toBe("https://updates.acme.com/ch/beta/codepush.json");
-    expect(custom.githubReleasesManifestUrl()).toBe("https://updates.acme.com/ch/beta/github-releases.json");
-    expect(custom.autoupdaterNetManifestUrl()).toBe("https://updates.acme.com/ch/beta/autoupdater.xml");
-    expect(custom.update4jManifestUrl()).toBe("https://updates.acme.com/ch/beta/update4j.xml");
+    expect(custom.urls().base).toBe("https://updates.acme.com/ch/beta");
+    expect(custom.urls().nshManifest).toBe("https://updates.acme.com/nsh/beta/latest.json");
+    expect(custom.urls().capacitorManifest).toBe("https://updates.acme.com/ch/beta/capacitor.json");
+    expect(custom.urls().expoManifest).toBe("https://updates.acme.com/ch/beta/expo.json");
+    expect(custom.urls().codepushManifest).toBe("https://updates.acme.com/ch/beta/codepush.json");
+    expect(custom.urls().githubReleasesManifest).toBe("https://updates.acme.com/ch/beta/github-releases.json");
+    expect(custom.urls().autoupdaterNetManifest).toBe("https://updates.acme.com/ch/beta/autoupdater.xml");
+    expect(custom.urls().update4jManifest).toBe("https://updates.acme.com/ch/beta/update4j.xml");
     expect(custom.crashWebhookUrl("sentry")).toBe("https://api.thoon.dev/c/desktop/ingest/sentry?org=acme");
   });
 });
@@ -1022,5 +1022,94 @@ describe("node", () => {
 
   test("a variable inherited from another program's terminal does not count", () => {
     expect(detectInstallSource("/opt/app/tool", { SNAP: "/snap/code/1", FLATPAK_ID: "x" })).toBeNull();
+  });
+
+  test("createNodeClient defaults platform/arch and wires storagePath to fileStorage", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "thoon-node-"));
+    try {
+      const storagePath = join(folder, "thoon.json");
+      const calls: { url: string; body: Record<string, unknown> }[] = [];
+      const client = createNodeClient({
+        org: "acme",
+        project: "desktop",
+        currentVersion: "1.0.0",
+        storagePath,
+        fetchImpl: async (url, init) => {
+          calls.push({ url, body: typeof init?.body === "string" ? JSON.parse(init.body) : {} });
+          return accepted();
+        },
+      });
+      await client.reportStart({ rollbackFromVersion: "1.1.0", rebootReason: "crash_loop" });
+      await client.flush();
+      expect(calls[0]?.body).toMatchObject({
+        version: "1.0.0",
+        rollbackFromVersion: "1.1.0",
+        rebootReason: "crash_loop",
+      });
+      expect(JSON.parse(readFileSync(storagePath, "utf8"))).toHaveProperty("thoon:acme/desktop:install-id");
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("Wave A hardening", () => {
+  test("parseChangelog drops untrusted entry.url and getChangelog supports ETag/304", async () => {
+    const page = parseChangelog(
+      JSON.stringify({
+        channel: "stable",
+        releases: [
+          { id: "1", version: "1.0.0", url: "javascript:alert(1)" },
+          { id: "2", version: "1.1.0", url: "https://thoon.dev/releases/1.1.0" },
+        ],
+        nextCursor: null,
+      }),
+    );
+    expect(page.releases.map((r) => r.url)).toEqual([null, "https://thoon.dev/releases/1.1.0"]);
+
+    const { client, calls } = setup([
+      () => json({ channel: "stable", releases: [{ id: "1", version: "1.0.0" }], nextCursor: null }, { headers: { ETag: '"cl:1"' } }),
+      () => empty(304),
+    ]);
+    const first = await client.getChangelog({ since: "0.9.0", limit: 10 });
+    const second = await client.getChangelog({ since: "0.9.0", limit: 10 });
+    expect(second).toEqual(first);
+    expect(calls[0]?.url.searchParams.get("since")).toBe("0.9.0");
+    expect(calls[0]?.url.searchParams.get("limit")).toBe("10");
+    expect(calls[1]?.headers.get("If-None-Match")).toBe('"cl:1"');
+  });
+
+  test("readSkew parses X-Thoon-Offered and POST refuses opaque redirect", async () => {
+    const { client } = setup([
+      () => empty(204, { "X-Thoon-Min-Version": "1.0.0", "X-Thoon-Skew-Status": "current", "X-Thoon-Offered": "0" }),
+    ]);
+    expect(await client.checkUpdate()).toEqual({
+      status: "current",
+      fromCache: false,
+      skew: { minVersion: "1.0.0", status: "current", offered: false },
+    });
+
+    const opaque = () => Object.defineProperty(empty(200), "type", { value: "opaqueredirect" });
+    const postRedirect = setup([opaque], { deviceId: "device-1" });
+    expect(await postRedirect.client.reportStart({ retries: 0 })).toMatchObject({
+      status: "failed",
+      error: { code: "invalid_response" },
+    });
+    expect(postRedirect.calls).toHaveLength(1);
+  });
+
+  test("POST->GET redirect strips Content-Length and Content-Type, cross-origin strips Authorization and Cookie", async () => {
+    const { client, calls } = setup([
+      () => empty(303, { Location: "https://other.thoon.dev/next" }),
+      accepted,
+    ], { deviceId: "device-1", licenseKey: "lic_1" });
+    await client.reportStart({ retries: 0 });
+    expect(calls[1]?.method).toBe("GET");
+    expect(calls[1]?.headers.get("Content-Type")).toBeNull();
+    expect(calls[1]?.headers.get("Content-Length")).toBeNull();
+    expect(calls[1]?.headers.get("Authorization")).toBeNull();
+    expect(calls[1]?.headers.get("Cookie")).toBeNull();
+    expect(calls[1]?.headers.get("X-Device-Id")).toBeNull();
+    expect(calls[1]?.headers.get("X-License-Key")).toBeNull();
   });
 });

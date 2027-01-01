@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { createThoonClient } from "@thoon-sdk/core";
 import {
-  attachThoonTauriUpdater,
+  createThoonTauriUpdater,
   type TauriCheckLike,
   type TauriDownloadEvent,
   type TauriDownloadProgress,
@@ -50,7 +50,7 @@ function setup(check: TauriCheckLike, options: Partial<ThoonTauriOptions> = {}) 
     },
   });
   const sleeps: number[] = [];
-  const updater = attachThoonTauriUpdater({
+  const updater = createThoonTauriUpdater({
     check,
     client,
     random: () => 0.5,
@@ -225,4 +225,13 @@ test("tauriUpdaterConfig has the address from the Tauri docs page", () => {
   expect(tauriUpdaterConfig({ org: "acme", project: "desktop", channel: "beta", pubkey: "KEY" }).endpoints).toEqual([
     `https://api.thoon.dev/u/acme/desktop/ch/beta/latest.json?${query}`,
   ]);
+  expect(
+    tauriUpdaterConfig({
+      org: "acme",
+      project: "desktop",
+      channel: "beta",
+      feedBaseUrl: "https://updates.acme.com",
+      pubkey: "KEY",
+    }).endpoints,
+  ).toEqual([`https://updates.acme.com/ch/beta/latest.json?${query}`]);
 });

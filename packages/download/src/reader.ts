@@ -3,6 +3,7 @@ import {
   decodeFilenameAttribution,
   readAttributionFromFilename,
 } from "@thoon-sdk/core/attribution";
+import { isRecord, parseJson } from "@thoon-sdk/core/feed";
 import { findSequence, findZipEocdOffset, ZIP_EOCD_MIN_BYTES } from "./stream-metadata";
 
 const TEXT_DECODER = new TextDecoder();
@@ -19,13 +20,8 @@ function cleanTags(entries: ReadonlyArray<readonly [string, unknown]>): Attribut
 }
 
 function parseAttributionJson(raw: string): AttributionPayload | null {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    return cleanTags(Object.entries(parsed));
-  } catch {
-    return null;
-  }
+  const parsed = parseJson(raw);
+  return isRecord(parsed) ? cleanTags(Object.entries(parsed)) : null;
 }
 
 function parseAttributionString(raw: string): AttributionPayload | null {

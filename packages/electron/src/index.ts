@@ -1,6 +1,6 @@
-import type { TelemetryResult, ThoonClient, ThoonSkew } from "@thoon-sdk/core";
+import type { ReportCrashOptions, TelemetryResult, ThoonClient, ThoonSkew } from "@thoon-sdk/core";
 import { shouldRetryStatus } from "@thoon-sdk/core/feed";
-import { managedBy, type ManagedResult, retryAsync, singleFlight, withDefaultTimers } from "@thoon-sdk/core/wrapper";
+import { managedBy, type ManagedResult, retryAsync, singleFlight, withDefaultTimers } from "@thoon-sdk/core/internal";
 
 /**
  * Connects electron-updater and Crash Guard. Nothing is imported from Electron: pass in the
@@ -105,6 +105,8 @@ export interface ThoonElectronUpdater {
   getSkewStatus(): Promise<ThoonSkew | null>;
   /** For apps without a window, or with `autoReportLifecycle: false`. Sent once. */
   reportStart(): Promise<TelemetryResult>;
+  /** Reports a crash to Crash Guard. */
+  reportCrash(options: ReportCrashOptions): Promise<TelemetryResult>;
   /** Removes every listener that was added here. */
   dispose(): void;
 }
@@ -136,7 +138,7 @@ type UpdaterState =
   | { status: "unpackaged" }
   | { status: "disposed" };
 
-export function attachThoonElectronUpdater(options: ThoonElectronOptions): ThoonElectronUpdater {
+export function createThoonElectronUpdater(options: ThoonElectronOptions): ThoonElectronUpdater {
   const { autoUpdater, app, client, installSource, onError } = options;
   const timers = withDefaultTimers(options);
   let channel = options.channel ?? client.channel;
@@ -149,7 +151,7 @@ export function attachThoonElectronUpdater(options: ThoonElectronOptions): Thoon
   const setFeed = () =>
     autoUpdater.setFeedURL({
       provider: "generic",
-      url: client.feedUrl(channel),
+      url: client.urls(channel).base,
       // Object storage refuses several ranges in one request
       useMultipleRangeRequest: false,
     });
@@ -160,8 +162,9 @@ export function attachThoonElectronUpdater(options: ThoonElectronOptions): Thoon
     autoUpdater.requestHeaders = {
       ...autoUpdater.requestHeaders,
       ...headers,
-      // Otherwise analytics do not know which version asked
+      // Otherwise analytics and skew checks do not know which version asked
       "X-Thoon-Version": client.currentVersion,
+      "X-Thoon-Client-Version": client.currentVersion,
     };
   }
 
@@ -288,7 +291,7 @@ export function attachThoonElectronUpdater(options: ThoonElectronOptions): Thoon
 
     switchChannel(next) {
       // Also checks the name, before anything changes
-      client.feedUrl(next);
+      client.urls(next);
       channel = next;
       if (state.status !== "attached") return;
       setFeed();
@@ -301,6 +304,8 @@ export function attachThoonElectronUpdater(options: ThoonElectronOptions): Thoon
     async reportStart() {
       return state.status === "unpackaged" ? { status: "disabled" } : client.reportStart();
     },
+
+    reportCrash: (given) => client.reportCrash(given),
 
     dispose() {
       state = { status: "disposed" };

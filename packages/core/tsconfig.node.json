@@ -1,8 +1,0 @@
-{
-  "extends": "../../tsconfig.bun.json",
-  "compilerOptions": {
-    "outDir": ".tsbuild/node"
-  },
-  "include": ["src/node.ts"],
-  "references": [{ "path": "./tsconfig.src.json" }]
-}

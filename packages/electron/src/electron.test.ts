@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, spyOn, test } from "bun:test";
 import { createThoonClient } from "@thoon-sdk/core";
-import { attachThoonElectronUpdater, type ThoonElectronOptions } from "./index";
+import { createThoonElectronUpdater, type ThoonElectronOptions } from "./index";
 
 /** Like electron-updater: emits its events before `checkForUpdates` resolves, and `error` before it rejects. */
 class FakeUpdater extends EventEmitter {
@@ -73,7 +73,7 @@ function setup(options: Partial<ThoonElectronOptions> = {}, app = new FakeApp())
       return Response.json({ accepted: true }, { status: 202 });
     },
   });
-  const updater = attachThoonElectronUpdater({
+  const updater = createThoonElectronUpdater({
     autoUpdater,
     app,
     client,
@@ -102,6 +102,7 @@ describe("updates", () => {
       "X-Device-Id": "device-1",
       "X-License-Key": "lic_1",
       "X-Thoon-Version": "1.3.0",
+      "X-Thoon-Client-Version": "1.3.0",
     });
   });
 
@@ -299,5 +300,16 @@ describe("lifecycle", () => {
       expect(emitter.listeners("error")).toEqual([own]);
     }
     expect(await updater.checkNow()).toEqual({ status: "inactive" });
+  });
+
+  test("sends X-Thoon-Client-Version and forwards reportCrash", async () => {
+    const { updater, autoUpdater, reports } = setup();
+    await updater.checkNow();
+    expect(autoUpdater.requestHeaders).toMatchObject({
+      "X-Thoon-Version": "1.3.0",
+      "X-Thoon-Client-Version": "1.3.0",
+    });
+    expect(await updater.reportCrash({ error: new Error("boom") })).toEqual({ status: "accepted" });
+    expect(reports.at(-1)?.path).toBe("/c/desktop");
   });
 });

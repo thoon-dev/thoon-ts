@@ -3,17 +3,47 @@
   "version": "0.1.0-experimental",
   "private": true,
   "type": "module",
+  "license": "MIT",
   "sideEffects": [
-    "./src/download-worker.ts"
+    "./dist/download-worker.js"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/thoon-dev/thoon-ts.git",
+    "directory": "packages/download"
+  },
+  "homepage": "https://docs.thoon.dev",
+  "bugs": {
+    "url": "https://github.com/thoon-dev/thoon-ts/issues"
+  },
+  "files": [
+    "dist"
   ],
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./widgets": {
+      "types": "./dist/widgets.d.ts",
+      "import": "./dist/widgets.js"
+    }
   },
   "scripts": {
     "typecheck": "bun check -b"
   },
   "dependencies": {
-    "@thoon-sdk/core": "workspace:*",
+    "@thoon-sdk/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@ui-sdk/core": "0.1.0-beta.26"
+  },
+  "peerDependenciesMeta": {
+    "@ui-sdk/core": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
     "@ui-sdk/core": "0.1.0-beta.26"
   }
 }

@@ -12,7 +12,6 @@ export {
   changelogPageUrl,
   changelogStyles,
   type ChangelogView,
-  escapeHtml,
   filterChangelogEntries,
   markdownUrl,
   renderChangelogHtml,
@@ -27,29 +26,11 @@ export {
 } from "./detect";
 export { downloadWithAttribution } from "./download";
 export {
-  canTagCertificateTable,
   createPeCertificateTransformStream,
   detectInstallerFormat,
   type InstallerFormat,
   type PeCertificateTable,
 } from "./native-metadata";
-export {
-  type ChangelogChangeReason,
-  type ChangelogWidgetApi,
-  type ChangelogWidgetOptions,
-  changelogWidgetPrimitive,
-  type ChangelogWidgetState,
-  type ChangelogWidgetStatus,
-  createChangelogController,
-  createDownloadController,
-  type DownloadOpenReason,
-  type DownloadSelectionReason,
-  type DownloadWidgetApi,
-  type DownloadWidgetOptions,
-  downloadWidgetPrimitive,
-  type DownloadWidgetState,
-  type DownloadWidgetStatus,
-} from "./primitives";
 export {
   readAttributionFromCertificateTail,
   readAttributionFromMarkerBuffer,
@@ -61,8 +42,6 @@ export {
   createZipCommentTransformStream,
   encodeAttributionToken,
   encodeFilenameAttribution,
-  findZipEocdOffset,
-  sanitizeAttributionPayload,
   sanitizeDownloadFileName,
 } from "./stream-metadata";
 export type {
@@ -72,15 +51,15 @@ export type {
   AttributionReason,
   AttributionResult,
   ChangelogEntry,
-  ChangelogFeed,
+  ChangelogPage,
   DetectedClient,
   DownloadArch,
-  DownloadAsset,
   DownloadPlatform,
   DownloadProgress,
   DownloadResult,
   DownloadStreamOptions,
   FetchLike,
-  GenericReleaseFeed,
   LinuxPackageHint,
+  ThoonAsset,
+  ThoonRelease,
 } from "./types";

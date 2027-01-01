@@ -1,4 +1,4 @@
-import { isRecord } from "./json";
+import { isRecord } from "./errors";
 
 export type CrashMetadata = Record<string, string | number | boolean | null>;
 

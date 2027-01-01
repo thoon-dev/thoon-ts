@@ -1,6 +1,6 @@
 import type { ReportCrashOptions, ReportStartOptions, TelemetryResult, ThoonClient } from "@thoon-sdk/core";
 import { feedUrls } from "@thoon-sdk/core/feed";
-import { createCheckRunner, type ManagedResult, retryAsync, withDefaultTimers } from "@thoon-sdk/core/wrapper";
+import { createCheckRunner, type ManagedResult, retryAsync, withDefaultTimers } from "@thoon-sdk/core/internal";
 
 /**
  * Connects the updater of Native Shell (nsh.dev) and Crash Guard. Nothing is imported from nsh: pass
@@ -109,88 +109,74 @@ export interface ThoonNshUpdater {
 export function createThoonNshUpdater(options: ThoonNshOptions): ThoonNshUpdater {
   const { updater, client, locale, installSource } = options;
   const timers = withDefaultTimers(options);
-  const manifestUrl = client.nshManifestUrl(options.channel);
+  const manifestUrl = client.urls(options.channel).nshManifest;
 
-  async function install(given: NshInstallOptions): Promise<NshInstallResult> {
-    const { when = "restart", onProgress, signal } = given;
-    const isCancelled = () => signal?.aborted === true;
-    if (isCancelled()) return { status: "cancelled" };
-    try {
-      await updater.downloadUpdate(onProgress, { signal });
-    } catch (error) {
-      return isCancelled() ? { status: "cancelled" } : { status: "failed", stage: "download", error };
-    }
-    // The download may have finished before it noticed
-    if (isCancelled()) return { status: "cancelled" };
-    try {
-      await (when === "quit" ? updater.installOnQuit() : updater.installAndRestart());
-      return { status: "installed" };
-    } catch (error) {
-      return { status: "failed", stage: "install", error };
-    }
+  function makeInstaller(
+    download: (onProgress?: (progress: NshDownloadProgress) => void, opts?: { signal?: AbortSignal }) => Promise<void>,
+    apply: (when: "restart" | "quit") => Promise<void>,
+  ) {
+    return async (given: NshInstallOptions = {}): Promise<NshInstallResult> => {
+      const { when = "restart", onProgress, signal } = given;
+      const isCancelled = () => signal?.aborted === true;
+      if (isCancelled()) return { status: "cancelled" };
+      try {
+        await download(onProgress, { signal });
+      } catch (error) {
+        return isCancelled() ? { status: "cancelled" } : { status: "failed", stage: "download", error };
+      }
+      // The download may have finished before it noticed
+      if (isCancelled()) return { status: "cancelled" };
+      try {
+        await apply(when);
+        return { status: "installed" };
+      } catch (error) {
+        return { status: "failed", stage: "install", error };
+      }
+    };
   }
 
-  function findUpdate(): Promise<NshUpdate | null> {
-    const request = { url: manifestUrl, locale };
-    // nsh gets the manifest and its signature one after the other. If a release was published or
-    // halted in between, they do not match, and a second try gets both from the same release. nsh
-    // checks the signature again, so an invalid one is never accepted.
-    return retryAsync(() => updater.checkForUpdate(request), { retries: 1, timers, shouldRetry: () => true });
+  function makeCheck(
+    check: (request: { url: string; locale?: string }) => Promise<NshUpdate | null>,
+    install: (options?: NshInstallOptions) => Promise<NshInstallResult>,
+  ) {
+    return async (): Promise<NshUpdateCheck> => {
+      try {
+        const request = { url: manifestUrl, locale };
+        // Retry once: manifest and signature are fetched separately and may race a publish/halt.
+        const update = await retryAsync(() => check(request), { retries: 1, timers, shouldRetry: () => true });
+        if (!update) return { status: "current" };
+        const offer = { version: update.version, notes: update.notes ?? null, shellOnly: update.shell };
+        return update.canInstall
+          ? { status: "available", ...offer, install }
+          : { status: "open_link", ...offer, url: update.url };
+      } catch (error) {
+        return { status: "failed", error };
+      }
+    };
   }
 
-  async function runCheck(): Promise<NshUpdateCheck> {
-    try {
-      const update = await findUpdate();
-      if (!update) return { status: "current" };
-      const offer = { version: update.version, notes: update.notes ?? null, shellOnly: update.shell };
-      return update.canInstall
-        ? { status: "available", ...offer, install: (given = {}) => install(given) }
-        : { status: "open_link", ...offer, url: update.url };
-    } catch (error) {
-      return { status: "failed", error };
-    }
-  }
+  const runCheck = makeCheck(
+    (request) => updater.checkForUpdate(request),
+    makeInstaller(
+      (onProgress, opts) => updater.downloadUpdate(onProgress, opts),
+      (when) => (when === "quit" ? updater.installOnQuit() : updater.installAndRestart()),
+    ),
+  );
 
-  async function installPackage(given: NshInstallOptions): Promise<NshInstallResult> {
-    const { when = "restart", onProgress, signal } = given;
-    const isCancelled = () => signal?.aborted === true;
-    if (isCancelled()) return { status: "cancelled" };
-    if (!updater.downloadPackage || !updater.applyPackage) {
-      return { status: "failed", stage: "install", error: new Error("nsh/updater package APIs are unavailable") };
-    }
-    try {
-      await updater.downloadPackage(onProgress, { signal });
-    } catch (error) {
-      return isCancelled() ? { status: "cancelled" } : { status: "failed", stage: "download", error };
-    }
-    if (isCancelled()) return { status: "cancelled" };
-    try {
-      await updater.applyPackage({ when });
-      return { status: "installed" };
-    } catch (error) {
-      return { status: "failed", stage: "install", error };
-    }
-  }
-
-  async function runPackageCheck(): Promise<NshUpdateCheck> {
-    if (!updater.checkForPackage) return { status: "current" };
-    const checkPackage = updater.checkForPackage.bind(updater);
-    try {
-      const request = { url: manifestUrl, locale };
-      const update = await retryAsync(() => checkPackage(request), {
-        retries: 1,
-        timers,
-        shouldRetry: () => true,
-      });
-      if (!update) return { status: "current" };
-      const offer = { version: update.version, notes: update.notes ?? null, shellOnly: update.shell };
-      return update.canInstall
-        ? { status: "available", ...offer, install: (given = {}) => installPackage(given) }
-        : { status: "open_link", ...offer, url: update.url };
-    } catch (error) {
-      return { status: "failed", error };
-    }
-  }
+  const runPackageCheck = updater.checkForPackage
+    ? makeCheck(
+        (request) => updater.checkForPackage!(request),
+        async (given = {}) => {
+          if (!updater.downloadPackage || !updater.applyPackage) {
+            return { status: "failed", stage: "install", error: new Error("nsh/updater package APIs are unavailable") };
+          }
+          return makeInstaller(
+            (onProgress, opts) => updater.downloadPackage!(onProgress, opts),
+            (when) => updater.applyPackage!({ when }),
+          )(given);
+        },
+      )
+    : async (): Promise<NshUpdateCheck> => ({ status: "current" });
 
   return {
     manifestUrl,

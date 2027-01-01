@@ -8,13 +8,38 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun test
+      - run: bun run build
+      - name: Verify built ESM artifacts under Node.js
+        run: |
+          node -e '
+            import("./packages/core/dist/index.js").then(async (core) => {
+              const node = await import("./packages/core/dist/node.js");
+              if (typeof core.createThoonClient !== "function") throw new Error("missing createThoonClient");
+              if (typeof node.createNodeClient !== "function") throw new Error("missing createNodeClient");
+              await import("./packages/electron/dist/index.js");
+              await import("./packages/tauri/dist/index.js");
+              await import("./packages/nsh/dist/index.js");
+              await import("./packages/capacitor/dist/index.js");
+              await import("./packages/cordova/dist/index.js");
+              await import("./packages/expo/dist/index.js");
+              await import("./packages/download/dist/index.js");
+            });
+          '
+      - name: Verify package tarballs
+        run: |
+          for pkg in packages/*; do
+            (cd "$pkg" && npm pack --dry-run)
+          done

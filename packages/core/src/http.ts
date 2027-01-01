@@ -1,5 +1,4 @@
-import { shouldRetryStatus, ThoonSdkError, toSdkError } from "./errors";
-import { isRecord, parseJson, textOrNull } from "./json";
+import { isRecord, parseJson, shouldRetryStatus, textOrNull, ThoonSdkError, toSdkError } from "./errors";
 import { isTrustedUrl } from "./url";
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
@@ -18,7 +17,7 @@ const MAX_DELAY_MS = 8_000;
 const MAX_REDIRECTS = 5;
 const REDIRECT_STATUSES: readonly number[] = [301, 302, 303, 307, 308];
 /** These name a customer or a device, so only the server that the app chose may see them. */
-const PRIVATE_HEADERS = ["X-License-Key", "X-Device-Id"] as const;
+const PRIVATE_HEADERS = ["Authorization", "Cookie", "X-License-Key", "X-Device-Id"] as const;
 
 interface HttpOptions {
   fetchImpl: FetchLike;
@@ -72,35 +71,55 @@ function withoutPrivateHeaders(init: RequestInit): RequestInit {
   return { ...init, headers };
 }
 
+/** WebView-safe replacement for `AbortSignal.timeout()` (missing before Safari 16 / Chrome 103). */
+function createTimeoutSignal(ms: number): { signal: AbortSignal; clear: () => void } {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    const error = new Error("Thoon did not answer in time");
+    error.name = "TimeoutError";
+    controller.abort(error);
+  }, ms);
+  return { signal: controller.signal, clear: () => clearTimeout(timer) };
+}
+
 /**
- * `fetch` sends custom headers on to wherever it is redirected, so requests with private headers follow
- * redirects here. They keep those headers only on the same origin.
+ * `fetch` sends custom headers on to wherever it is redirected and may follow unsafe schemes or
+ * downgrades, so every request follows up to 5 redirects manually.
  */
 async function fetchPrivately(fetchImpl: FetchLike, url: string, init: RequestInit): Promise<Response> {
-  const headers = new Headers(init.headers);
-  if (!PRIVATE_HEADERS.some((name) => headers.has(name))) return fetchImpl(url, init);
-
   let target = url;
   let current: RequestInit = { ...init, redirect: "manual" };
   for (let redirects = 0; ; redirects++) {
     const response = await fetchImpl(target, current);
-    // Browsers do not say where a redirect leads, so they follow it without the private headers
+    // Browsers do not say where a redirect leads, so only safe methods may follow without private headers.
     if (response.type === "opaqueredirect") {
+      const method = (current.method ?? "GET").toUpperCase();
+      if (method !== "GET" && method !== "HEAD") {
+        throw new ThoonSdkError("invalid_response", "Refusing to follow opaque redirect for non-idempotent request");
+      }
       return fetchImpl(target, { ...withoutPrivateHeaders(current), redirect: "follow" });
     }
     const location = response.headers.get("Location");
     if (!REDIRECT_STATUSES.includes(response.status) || !location) return response;
     await response.body?.cancel().catch(() => {});
 
+    const currentUrl = new URL(target);
     const next = URL.canParse(location, target) ? new URL(location, target) : undefined;
-    if (redirects >= MAX_REDIRECTS || !next || !isTrustedUrl(next.href)) {
+    if (
+      redirects >= MAX_REDIRECTS ||
+      !next ||
+      (next.protocol !== "http:" && next.protocol !== "https:") ||
+      (currentUrl.protocol === "https:" && next.protocol === "http:") ||
+      !isTrustedUrl(next.href)
+    ) {
       throw new ThoonSdkError("invalid_response", "Thoon redirected too often or to an unsafe address");
     }
-    if (next.origin !== new URL(target).origin) current = withoutPrivateHeaders(current);
+    if (next.origin !== currentUrl.origin) current = withoutPrivateHeaders(current);
     // As `fetch` does it: only 307 and 308 repeat a POST
-    if (current.method === "POST" && response.status < 307) {
+    if ((current.method ?? "GET").toUpperCase() === "POST" && response.status < 307) {
       const kept = new Headers(current.headers);
       kept.delete("Content-Type");
+      kept.delete("Content-Length");
       current = { ...current, method: "GET", body: undefined, headers: kept };
     }
     target = next.href;
@@ -112,15 +131,18 @@ export function createHttpClient({ fetchImpl, sleep, random, now }: HttpOptions)
   return async ({ url, init, policy, accept = [], read }) => {
     for (let attempt = 0; ; attempt++) {
       let error: ThoonSdkError;
+      const timeout = createTimeoutSignal(policy.timeoutMs);
       try {
         const response = await fetchPrivately(fetchImpl, url, {
           ...init,
-          signal: AbortSignal.timeout(policy.timeoutMs),
+          signal: timeout.signal,
         });
         if (response.ok || accept.includes(response.status)) return await read(response);
         error = await statusError(response, now());
       } catch (thrown) {
         error = requestError(thrown);
+      } finally {
+        timeout.clear();
       }
       const retryAfterMs = error.retryAfterMs ?? 0;
       if (!error.retryable || attempt >= policy.retries || retryAfterMs > MAX_DELAY_MS) throw error;

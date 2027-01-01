@@ -27,11 +27,11 @@ import {
   sanitizeAttributionPayload,
 } from "./stream-metadata";
 import type {
-  ChangelogFeed,
+  ChangelogPage,
   DownloadArch,
-  DownloadAsset,
+  ThoonAsset,
   DownloadPlatform,
-  GenericReleaseFeed,
+  ThoonRelease,
 } from "./types";
 
 declare global {
@@ -39,7 +39,7 @@ declare global {
 }
 globalThis.__UI_SDK_STRICT__ = true;
 
-function makeAsset(overrides: Partial<DownloadAsset>): DownloadAsset {
+function makeAsset(overrides: Partial<ThoonAsset>): ThoonAsset {
   return {
     id: overrides.id ?? "ast_1",
     platform: overrides.platform ?? "darwin",
@@ -215,7 +215,7 @@ describe("detectClientPlatform", () => {
 });
 
 describe("pickBestAsset", () => {
-  const assets: DownloadAsset[] = [
+  const assets: ThoonAsset[] = [
     makeAsset({ id: "delta_1", kind: "delta", fileName: "App.patch" }),
     makeAsset({ id: "blk_1", kind: "blockmap", fileName: "App.exe.blockmap", platform: "windows", arch: "x64" }),
     makeAsset({ id: "mac_zip", platform: "darwin", arch: "arm64", fileName: "App-arm64.zip" }),
@@ -241,7 +241,7 @@ describe("pickBestAsset", () => {
   });
 
   test("offers nothing that cannot run on the device", () => {
-    const pick = (asset: Partial<DownloadAsset>, platform: DownloadPlatform, arch: DownloadArch) =>
+    const pick = (asset: Partial<ThoonAsset>, platform: DownloadPlatform, arch: DownloadArch) =>
       pickBestAsset([makeAsset(asset)], { platform, arch, source: "ua" })?.fileName ?? null;
     const armDmg = { platform: "darwin", arch: "aarch64", fileName: "App-arm64.dmg" };
     expect(pick(armDmg, "linux", "x64")).toBeNull();
@@ -430,7 +430,7 @@ describe("attribution encoding & streaming transforms", () => {
 
 describe("@ui-sdk/core primitives", () => {
   test("downloadWidgetPrimitive fetches feed, auto-selects asset, toggles picker and updates selection", async () => {
-    const feed: GenericReleaseFeed = {
+    const feed: ThoonRelease = {
       version: "2.4.1",
       channel: "stable",
       releaseId: "rel_1",
@@ -501,7 +501,7 @@ describe("@ui-sdk/core primitives", () => {
   });
 
   test("changelogWidgetPrimitive fetches releases and increases limit with loadMore", async () => {
-    const feed: ChangelogFeed = {
+    const feed: ChangelogPage = {
       channel: "stable",
       releases: Array.from({ length: 15 }, (_, i) => ({
         id: `rel_${i}`,
@@ -612,7 +612,7 @@ describe("@ui-sdk/core primitives", () => {
   });
 
   test("listbox ArrowDown/ArrowUp/Home/End move highlight without closing; Enter/Space select and restore focus", async () => {
-    const feed: GenericReleaseFeed = {
+    const feed: ThoonRelease = {
       version: "2.4.1",
       channel: "stable",
       releaseId: "rel_1",
@@ -774,7 +774,7 @@ describe("@ui-sdk/core primitives", () => {
     const dlSignals: AbortSignal[] = [];
     let dlCall = 0;
 
-    const makeRelease = (version: string): GenericReleaseFeed => ({
+    const makeRelease = (version: string): ThoonRelease => ({
       version,
       channel: "stable",
       releaseId: `rel_${version}`,
@@ -820,7 +820,7 @@ describe("@ui-sdk/core primitives", () => {
     const clSignals: AbortSignal[] = [];
     let clCall = 0;
 
-    const makeChangelog = (version: string): ChangelogFeed => ({
+    const makeChangelog = (version: string): ChangelogPage => ({
       channel: "stable",
       releases: [
         {
@@ -877,5 +877,17 @@ describe("@ui-sdk/core primitives", () => {
     expect(res.fileName).toBe("evil.dmg");
     expect(res.fileName.includes("..")).toBe(false);
     expect(res.fileName.includes("/")).toBe(false);
+  });
+
+  test("requests ?thn= attribution for non-ast_ /r/:assetId paths", async () => {
+    const res = await downloadWithAttribution("https://api.thoon.dev/r/custom_123/App.zip", {
+      attribution: { utm_source: "docs" },
+    });
+    expect(res.delivery).toBe("direct");
+    expect(res.attribution).toEqual({
+      status: "requested",
+      method: "filename",
+      reason: null,
+    });
   });
 });

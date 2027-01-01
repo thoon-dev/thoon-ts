@@ -25,7 +25,7 @@ const OBJECT_URL_LIFETIME_MS = 60_000;
 // Longer than the object URL, because the browser may still be copying out of the file.
 const TEMPORARY_FILE_LIFETIME_MS = 5 * 60_000;
 // `/r/:assetId` names the file from `?thn=`. Custom domains serve the same path.
-const THOON_ASSET_PATH_RE = /^\/r\/ast_[^/]+(?:\/[^/]+)?$/;
+const THOON_ASSET_PATH_RE = /^\/r\/[^/]+(?:\/[^/]+)?$/;
 
 function parseDownloadUrl(rawUrl: string): URL {
   let parsed: URL;

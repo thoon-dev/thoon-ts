@@ -1,7 +1,6 @@
 import { type BuildIdentity, type CrashDetails, createCrashReport } from "./crash-report";
 import { createCrashQueue, type TelemetryResult } from "./crash-queue";
-import { derivePrivacyDeviceId } from "./device-id";
-import { invalidOption, ThoonSdkError, toSdkError } from "./errors";
+import { invalidOption, isRecord, parseJson, ThoonSdkError, toSdkError } from "./errors";
 import {
   type ChangelogPage,
   type ManualUpdate,
@@ -17,9 +16,8 @@ import {
   type ThoonSkew,
 } from "./feed";
 import { createHttpClient, type FetchLike, type RequestPolicy } from "./http";
-import { isRecord, parseJson } from "./json";
-import { type KeyValueStorage, memoryStorage, safeStorage } from "./storage";
-import { checkedChannel, feedUrls, readBaseUrl, requireText } from "./url";
+import { derivePrivacyDeviceId, type KeyValueStorage, memoryStorage, safeStorage } from "./storage";
+import { checkedChannel, type FeedUrls, feedUrls, readBaseUrl, requireText } from "./url";
 import { checkCompatibility, compareVersions } from "./version";
 import { withDefaultTimers } from "./wrapper";
 
@@ -90,6 +88,10 @@ export type UpdateCheck =
 export interface ReportStartOptions extends Partial<BuildIdentity>, RequestOptions {
   /** From `readInstallAttribution`. With `storage` it is counted once for each installation. */
   campaign?: string;
+  /** When the bootloader or OTA plugin rolled back from a broken release. */
+  rollbackFromVersion?: string;
+  /** Optional reason recorded alongside a rollback (e.g. `ota_rollback`). */
+  rebootReason?: string;
 }
 
 export interface ReportCrashOptions extends CrashDetails, Partial<BuildIdentity>, RequestOptions {
@@ -124,24 +126,12 @@ export interface ThoonClient {
   reportCrash(options: ReportCrashOptions): Promise<TelemetryResult>;
   /** Rejects with a `ThoonSdkError`. */
   getChangelog(options?: ChangelogOptions): Promise<ChangelogPage>;
-  /** The base address for updaters that add a file name, such as `latest.yml`. */
-  feedUrl(channel?: string): string;
-  /** The signed manifest of an app built with Native Shell. */
-  nshManifestUrl(channel?: string): string;
-  /** The OTA web bundle manifest for Capacitor / Ionic apps. */
-  capacitorManifestUrl(channel?: string): string;
-  /** The OTA manifest for Expo Updates apps. */
-  expoManifestUrl(channel?: string): string;
-  /** The OTA manifest for Cordova / React Native CodePush apps. */
-  codepushManifestUrl(channel?: string): string;
-  /** The GitHub Releases-compatible JSON feed. */
-  githubReleasesManifestUrl(channel?: string): string;
-  /** The AutoUpdater.NET XML feed. */
-  autoupdaterNetManifestUrl(channel?: string): string;
-  /** The update4j XML configuration manifest. */
-  update4jManifestUrl(channel?: string): string;
+  /** All feed and manifest addresses for the given channel (defaults to client's channel). */
+  urls(channel?: string): FeedUrls;
   /** The Crash Guard webhook ingest endpoint for an external provider (e.g. `sentry`, `bugsnag`). */
   crashWebhookUrl(provider: string): string;
+  /** Awaits any queued crash reports waiting to be uploaded (useful before process exit). */
+  flush(): Promise<void>;
   /** `X-Device-Id` and `X-License-Key`, for an updater that makes its own requests. */
   getRequestHeaders(): Promise<Record<string, string>>;
 }
@@ -413,7 +403,14 @@ export function createThoonClient(options: ThoonClientOptions): ThoonClient {
     }
     const installKey = storageKey("campaign-reported");
     const campaign = given.campaign && !(await storage.get(installKey)) ? given.campaign.slice(0, 128) : undefined;
-    const body = JSON.stringify({ ...build, campaign });
+    const rollbackFromVersion = given.rollbackFromVersion?.trim().slice(0, 128) || undefined;
+    const rebootReason = given.rebootReason?.trim().slice(0, 64) || undefined;
+    const body = JSON.stringify({
+      ...build,
+      campaign,
+      ...(rollbackFromVersion ? { rollbackFromVersion } : {}),
+      ...(rebootReason ? { rebootReason } : {}),
+    });
     const result = await sendReport(`${reportUrl}/boot-ok${orgQuery}`, body, policy);
     if (result.status === "accepted") {
       if (campaign) await storage.set(installKey, "1");
@@ -483,28 +480,54 @@ export function createThoonClient(options: ThoonClientOptions): ThoonClient {
         ...(since ? { since } : {}),
         ...(cursor ? { cursor } : {}),
       });
+      const url = `${urlsFor(channel).base}/changelog.json${query.size > 0 ? `?${query}` : ""}`;
+      const cacheKey = storageKey(`changelog:${channel ?? buildChannel ?? ""}`);
+      const rawCached = await storage.get(cacheKey);
+      const parsedCache = rawCached === null ? undefined : parseJson(rawCached);
+      const cached =
+        isRecord(parsedCache) &&
+        parsedCache.url === url &&
+        typeof parsedCache.body === "string" &&
+        typeof parsedCache.etag === "string"
+          ? { etag: parsedCache.etag, body: parsedCache.body }
+          : null;
       return request({
-        url: `${urlsFor(channel).base}/changelog.json${query.size > 0 ? `?${query}` : ""}`,
-        init: { headers: { Accept: "application/json", ...(await getRequestHeaders()) } },
+        url,
+        init: {
+          headers: {
+            Accept: "application/json",
+            ...(await getRequestHeaders()),
+            ...(cached ? { "If-None-Match": cached.etag } : {}),
+          },
+        },
         policy: toPolicy(limits),
-        read: async (response) => parseChangelog(await response.text()),
+        accept: [304],
+        read: async (response) => {
+          if (response.status === 304) {
+            if (!cached) {
+              throw new ThoonSdkError("invalid_response", "Thoon answered 304 to a request without an ETag");
+            }
+            return parseChangelog(cached.body);
+          }
+          const body = await response.text();
+          const page = parseChangelog(body);
+          const etag = response.headers.get("ETag");
+          if (etag) await storage.set(cacheKey, JSON.stringify({ url, etag, body }));
+          return page;
+        },
       });
     },
 
-    feedUrl: (channel) => urlsFor(channel).base,
-    nshManifestUrl: (channel) => urlsFor(channel).nshManifest,
-    capacitorManifestUrl: (channel) => urlsFor(channel).capacitorManifest,
-    expoManifestUrl: (channel) => urlsFor(channel).expoManifest,
-    codepushManifestUrl: (channel) => urlsFor(channel).codepushManifest,
-    githubReleasesManifestUrl: (channel) => urlsFor(channel).githubReleasesManifest,
-    autoupdaterNetManifestUrl: (channel) => urlsFor(channel).autoupdaterNetManifest,
-    update4jManifestUrl: (channel) => urlsFor(channel).update4jManifest,
+    urls: (channel) => urlsFor(channel),
     crashWebhookUrl: (provider) => {
       const normalized = requireText(provider, "provider").replace(/^\/+|\/+$/g, "").toLowerCase();
       if (!normalized || normalized.includes("/")) {
         throw invalidOption("provider must be a single path segment");
       }
       return `${reportUrl}/ingest/${encodeURIComponent(normalized)}${orgQuery}`;
+    },
+    async flush() {
+      await crashes.flush(DEFAULT_POLICY);
     },
     getRequestHeaders,
   };

@@ -5,7 +5,7 @@ import type {
   ThoonClient,
 } from "@thoon-sdk/core";
 import { feedUrls } from "@thoon-sdk/core/feed";
-import { createCheckRunner, type ManagedResult } from "@thoon-sdk/core/wrapper";
+import { createCheckRunner, type ManagedResult } from "@thoon-sdk/core/internal";
 
 /**
  * Connects Expo Updates OTA updates with Thoon and Crash Guard.
@@ -35,8 +35,6 @@ export interface ExpoUpdatesLike {
 export interface ThoonExpoOptions {
   updates: ExpoUpdatesLike;
   client: ThoonClient;
-  /** The channel to get updates from. Defaults to the one of the client. */
-  channel?: string;
   /** Set if the app is updated exclusively by an app store or MDM. */
   installSource?: string | null;
 }
@@ -72,8 +70,8 @@ export interface ThoonExpoUpdater {
 }
 
 export function createThoonExpoUpdater(options: ThoonExpoOptions): ThoonExpoUpdater {
-  const { updates, client, channel, installSource } = options;
-  const manifestUrl = client.expoManifestUrl(channel);
+  const { updates, client, installSource } = options;
+  const manifestUrl = client.urls().expoManifest;
 
   async function install(given: ExpoInstallOptions = {}): Promise<ExpoInstallResult> {
     const { when = "next" } = given;

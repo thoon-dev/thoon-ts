@@ -16,7 +16,7 @@ Update checks, download widgets and Crash Guard reports for apps that are publis
 | [`@thoon-sdk/expo`](packages/expo) | Expo and React Native | The `expo-updates` module |
 | [`@thoon-sdk/cordova`](packages/cordova) | Cordova and React Native CodePush | The CodePush plugin |
 
-The packages import nothing from the updaters they connect to. `@thoon-sdk/core` has no dependencies. The others depend on it, and `@thoon-sdk/download` also on `@ui-sdk/core`.
+The packages import nothing from the updaters they connect to. `@thoon-sdk/core` has no dependencies. The others depend on it, and `@thoon-sdk/download/widgets` has an optional peer dependency on `@ui-sdk/core`.
 
 ## Core
 
@@ -46,23 +46,20 @@ await client.reportStart();
 import { join } from "node:path";
 import { app } from "electron";
 import electronUpdater from "electron-updater";
-import { createThoonClient } from "@thoon-sdk/core";
-import { detectInstallSource, fileStorage } from "@thoon-sdk/core/node";
-import { attachThoonElectronUpdater } from "@thoon-sdk/electron";
+import { createNodeClient, detectInstallSource } from "@thoon-sdk/core/node";
+import { createThoonElectronUpdater } from "@thoon-sdk/electron";
 
-const client = createThoonClient({
+const client = createNodeClient({
   org: "acme",
   project: "desktop",
   channel: "stable",
   currentVersion: app.getVersion(),
-  platform: process.platform,
-  arch: process.arch,
   baseUrl: "https://thoon-api.thoon.workers.dev",
-  storage: fileStorage(join(app.getPath("userData"), "thoon.json")),
+  storagePath: join(app.getPath("userData"), "thoon.json"),
 });
 
 // Before the first window opens
-const updater = attachThoonElectronUpdater({
+const updater = createThoonElectronUpdater({
   autoUpdater: electronUpdater.autoUpdater,
   app,
   client,
@@ -78,9 +75,9 @@ It reports a start when the first window has loaded. An app without windows call
 ```ts
 import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { attachThoonTauriUpdater } from "@thoon-sdk/tauri";
+import { createThoonTauriUpdater } from "@thoon-sdk/tauri";
 
-const updater = attachThoonTauriUpdater({ check, client });
+const updater = createThoonTauriUpdater({ check, client });
 await updater.reportStart();
 const update = await updater.checkNow();
 if (update.status === "available" && (await update.install()).status === "installed") await relaunch();
@@ -112,12 +109,12 @@ if (update.status === "open_link") showDownloadButton(update.url);
 import {
   detectClientPlatform,
   downloadWithAttribution,
-  type GenericReleaseFeed,
   pickBestAsset,
+  type ThoonRelease,
 } from "@thoon-sdk/download";
 
 const response = await fetch("https://thoon-api.thoon.workers.dev/u/acme/desktop/ch/stable/generic.json");
-const feed: GenericReleaseFeed = await response.json();
+const feed: ThoonRelease = await response.json();
 const asset = pickBestAsset(feed.assets, await detectClientPlatform());
 
 if (asset) {
@@ -128,7 +125,7 @@ if (asset) {
 }
 ```
 
-`readInstallAttribution` in `@thoon-sdk/core` reads the campaign tag from the file name again.
+UI SDK widget primitives live at `@thoon-sdk/download/widgets` (`@ui-sdk/core` is an optional peer dependency so attribution-only consumers have zero UI framework dependency). `readInstallAttribution` in `@thoon-sdk/core` reads the campaign tag from the file name again.
 
 ## Capacitor
 

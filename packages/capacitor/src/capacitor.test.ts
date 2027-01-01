@@ -9,44 +9,33 @@ import {
 
 const SHA = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
-function makeClient(status: number, body?: unknown) {
+function makeClient() {
   const seen: string[] = [];
   const client = createThoonClient({
     org: "acme",
     project: "mobile",
     channel: "stable",
     currentVersion: "1.0.0",
-    platform: "any",
+    platform: "ios",
     arch: "universal",
+    deviceId: "dev_123",
     fetchImpl: async (url) => {
-      seen.push(new URL(url).pathname);
-      if (status === 204) return new Response(null, { status: 204 });
-      return Response.json(body, { status });
+      const path = new URL(url).pathname;
+      seen.push(path);
+      if (path.endsWith("/boot-ok")) return Response.json({ accepted: true }, { status: 202 });
+      return Response.json({ accepted: true }, { status: 202 });
     },
   });
   return { client, seen };
 }
 
-const RELEASE = {
+const CAPACITOR_RESPONSE = {
   version: "1.4.0",
-  channel: "stable",
+  url: "https://api.thoon.dev/r/ast_1/web-1.4.0.zip",
+  checksum: SHA,
   releaseId: "rel_140",
   notes: "Bug fixes",
-  publishedAt: "2026-12-28T00:00:00Z",
   critical: false,
-  assets: [
-    {
-      id: "ast_1",
-      platform: "any",
-      arch: "universal",
-      kind: "full",
-      component: "main",
-      fileName: "web-1.4.0.zip",
-      sizeBytes: 4096,
-      sha256: SHA,
-      url: "https://api.thoon.dev/r/ast_1/web-1.4.0.zip",
-    },
-  ],
 };
 
 describe("@thoon-sdk/capacitor", () => {
@@ -61,8 +50,9 @@ describe("@thoon-sdk/capacitor", () => {
     });
   });
 
-  test("works with @capgo/capacitor-updater adapter for next and reload installs", async () => {
+  test("POSTs Capacitor JSON payload to /capacitor.json and works with @capgo/capacitor-updater", async () => {
     const calls: unknown[][] = [];
+    const requests: { url: string; method: string; body: Record<string, unknown> }[] = [];
     const adapter = fromCapgoUpdater({
       download: async (opts) => {
         calls.push(["download", opts]);
@@ -72,12 +62,40 @@ describe("@thoon-sdk/capacitor", () => {
       set: async (opts) => void calls.push(["set", opts]),
       notifyAppReady: async () => void calls.push(["ready"]),
     });
-    const { client } = makeClient(200, RELEASE);
-    const updater = createThoonCapacitorUpdater({ adapter, client });
+    const { client } = makeClient();
+    const updater = createThoonCapacitorUpdater({
+      adapter,
+      client,
+      platform: "ios",
+      versionBuild: "42",
+      versionOs: "18.0",
+      fetchImpl: async (url, init) => {
+        requests.push({
+          url,
+          method: init?.method ?? "GET",
+          body: JSON.parse(String(init?.body ?? "{}")),
+        });
+        return Response.json(CAPACITOR_RESPONSE, { status: 200 });
+      },
+    });
     expect(updater.manifestUrl).toBe("https://api.thoon.dev/u/acme/mobile/ch/stable/capacitor.json");
 
     const check = await updater.checkNow();
     expect(check.status).toBe("available");
+    expect(requests).toEqual([
+      {
+        url: "https://api.thoon.dev/u/acme/mobile/ch/stable/capacitor.json",
+        method: "POST",
+        body: {
+          version_name: "1.0.0",
+          platform: "ios",
+          device_id: "dev_123",
+          version_build: "42",
+          version_os: "18.0",
+          channel: "stable",
+        },
+      },
+    ]);
     if (check.status === "available") {
       expect(await check.install({ when: "next" })).toEqual({ status: "installed", bundleId: "cap_140" });
       expect(await check.install({ when: "reload" })).toEqual({ status: "installed", bundleId: "cap_140" });
@@ -98,22 +116,12 @@ describe("@thoon-sdk/capacitor", () => {
       reload: async () => void calls.push(["reload"]),
       ready: async () => void calls.push(["ready"]),
     });
-    const seen: string[] = [];
-    const client = createThoonClient({
-      org: "acme",
-      project: "mobile",
-      channel: "stable",
-      currentVersion: "1.0.0",
-      platform: "any",
-      arch: "universal",
-      fetchImpl: async (url) => {
-        const path = new URL(url).pathname;
-        seen.push(path);
-        if (path.endsWith("/boot-ok")) return Response.json({ accepted: true }, { status: 202 });
-        return Response.json(RELEASE, { status: 200 });
-      },
+    const { client, seen } = makeClient();
+    const updater = createThoonCapacitorUpdater({
+      adapter,
+      client,
+      fetchImpl: async () => Response.json(CAPACITOR_RESPONSE, { status: 200 }),
     });
-    const updater = createThoonCapacitorUpdater({ adapter, client });
 
     const check = await updater.checkNow();
     expect(check.status).toBe("available");
@@ -133,22 +141,64 @@ describe("@thoon-sdk/capacitor", () => {
     expect(seen).toContain("/c/mobile/boot-ok");
   });
 
-  test("returns current on 204 and managed when installSource is set", async () => {
+  test("handles 204, empty object, 426 manual update, and managed installSource", async () => {
     const adapter = fromCapgoUpdater({
       download: async () => ({ id: "x" }),
       next: async () => {},
       set: async () => {},
       notifyAppReady: async () => {},
     });
-    const { client: currentClient } = makeClient(204);
-    expect(await createThoonCapacitorUpdater({ adapter, client: currentClient }).checkNow()).toEqual({
-      status: "current",
+    const { client } = makeClient();
+    expect(
+      await createThoonCapacitorUpdater({
+        adapter,
+        client,
+        fetchImpl: async () => new Response(null, { status: 204 }),
+      }).checkNow(),
+    ).toEqual({ status: "current" });
+
+    expect(
+      await createThoonCapacitorUpdater({
+        adapter,
+        client,
+        fetchImpl: async () => Response.json({}),
+      }).checkNow(),
+    ).toEqual({ status: "current" });
+
+    expect(
+      await createThoonCapacitorUpdater({
+        adapter,
+        client,
+        fetchImpl: async () =>
+          Response.json(
+            {
+              error: {
+                code: "MANUAL_UPDATE_REQUIRED",
+                details: { minimumVersion: "2.0.0", latestVersion: "2.1.0", notes: "Store update" },
+              },
+            },
+            { status: 426 },
+          ),
+      }).checkNow(),
+    ).toEqual({
+      status: "manual_update_required",
+      minimumVersion: "2.0.0",
+      latestVersion: "2.1.0",
+      notes: "Store update",
     });
 
-    const { client: managedClient, seen } = makeClient(200, RELEASE);
+    let fetched = false;
     expect(
-      await createThoonCapacitorUpdater({ adapter, client: managedClient, installSource: "app-store" }).checkNow(),
+      await createThoonCapacitorUpdater({
+        adapter,
+        client,
+        installSource: "app-store",
+        fetchImpl: async () => {
+          fetched = true;
+          return Response.json(CAPACITOR_RESPONSE);
+        },
+      }).checkNow(),
     ).toEqual({ status: "managed", source: "app-store" });
-    expect(seen).toEqual([]);
+    expect(fetched).toBe(false);
   });
 });

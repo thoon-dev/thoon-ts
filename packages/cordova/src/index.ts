@@ -5,7 +5,7 @@ import type {
   ThoonClient,
 } from "@thoon-sdk/core";
 import { feedUrls } from "@thoon-sdk/core/feed";
-import { createCheckRunner, type ManagedResult } from "@thoon-sdk/core/wrapper";
+import { createCheckRunner, type ManagedResult } from "@thoon-sdk/core/internal";
 
 /**
  * Connects Cordova / React Native CodePush OTA updates with Thoon and Crash Guard.
@@ -41,8 +41,8 @@ export interface CodePushLike {
 export interface ThoonCordovaOptions {
   codePush: CodePushLike;
   client: ThoonClient;
-  /** The channel to get updates from. Defaults to the one of the client. */
-  channel?: string;
+  /** Optional CodePush deployment key passed to `codePush.checkForUpdate(deploymentKey)`. */
+  deploymentKey?: string;
   /** Set if the app is updated exclusively by an app store or MDM. */
   installSource?: string | null;
 }
@@ -77,8 +77,8 @@ export interface ThoonCordovaUpdater {
 }
 
 export function createThoonCordovaUpdater(options: ThoonCordovaOptions): ThoonCordovaUpdater {
-  const { codePush, client, channel, installSource } = options;
-  const manifestUrl = client.codepushManifestUrl(channel);
+  const { codePush, client, deploymentKey, installSource } = options;
+  const manifestUrl = client.urls().codepushManifest;
 
   async function install(given?: CodePushSyncOptions): Promise<CordovaInstallResult> {
     try {
@@ -92,7 +92,7 @@ export function createThoonCordovaUpdater(options: ThoonCordovaOptions): ThoonCo
   async function runCheck(): Promise<CordovaUpdateCheck> {
     let remote: CodePushRemotePackageLike | null;
     try {
-      remote = await codePush.checkForUpdate();
+      remote = await codePush.checkForUpdate(deploymentKey);
     } catch (error) {
       return { status: "failed", error };
     }
@@ -126,8 +126,8 @@ export interface CodePushConfig {
 
 /**
  * Configuration for `cordova-plugin-code-push` / `react-native-code-push`.
- * Points `serverUrl` at Thoon's channel base URL so CodePush's `/updateCheck`
- * request resolves cleanly.
+ * Points `serverUrl` at Thoon's channel base URL so CodePush's `/v0.1/public/codepush/update_check`
+ * and `updateCheck` requests resolve cleanly.
  */
 export function codepushConfig(options: {
   org: string;

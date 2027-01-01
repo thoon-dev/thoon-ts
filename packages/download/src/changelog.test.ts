@@ -10,7 +10,7 @@ import {
   renderChangelogHtml,
 } from "./changelog";
 import { type ChangelogWidgetOptions, changelogWidgetPrimitive } from "./primitives";
-import type { ChangelogEntry, ChangelogFeed } from "./types";
+import type { ChangelogEntry, ChangelogPage } from "./types";
 
 globalThis.__UI_SDK_STRICT__ = true;
 
@@ -29,7 +29,7 @@ function makeEntry(version: string, overrides: Partial<ChangelogEntry> = {}): Ch
   };
 }
 
-function makePage(versions: string[], nextCursor: string | null = null, channel = "stable"): ChangelogFeed {
+function makePage(versions: string[], nextCursor: string | null = null, channel = "stable"): ChangelogPage {
   return {
     channel,
     releases: versions.map((version) => makeEntry(version, { channel })),
@@ -39,7 +39,7 @@ function makePage(versions: string[], nextCursor: string | null = null, channel 
 
 /** A widget whose feed answers from `respond`, with every requested address. */
 function makeWidget(
-  respond: (url: URL, signal: AbortSignal) => ChangelogFeed | Response | Promise<Response>,
+  respond: (url: URL, signal: AbortSignal) => ChangelogPage | Response | Promise<Response>,
   options: Partial<ChangelogWidgetOptions> = {},
 ) {
   const urls: string[] = [];

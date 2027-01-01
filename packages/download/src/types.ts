@@ -2,12 +2,7 @@ import type { FetchLike } from "@thoon-sdk/core";
 import type { AttributionPayload } from "@thoon-sdk/core/attribution";
 
 export type { AttributionPayload, FetchLike };
-export type {
-  ChangelogEntry,
-  ChangelogPage as ChangelogFeed,
-  ThoonAsset as DownloadAsset,
-  ThoonRelease as GenericReleaseFeed,
-} from "@thoon-sdk/core/feed";
+export type { ChangelogEntry, ChangelogPage, ThoonAsset, ThoonRelease } from "@thoon-sdk/core/feed";
 
 /** `ios` and `android` are detected so that phones and tablets are not offered desktop installers. */
 export type DownloadPlatform = "darwin" | "windows" | "linux" | "ios" | "android" | "unknown";

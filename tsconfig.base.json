@@ -15,8 +15,10 @@
     "noFallthroughCasesInSwitch": true,
     "resolveJsonModule": true,
     "composite": true,
+    "declaration": true,
     "emitDeclarationOnly": true,
     "rootDir": "${configDir}/src",
+    "outDir": "${configDir}/dist",
     "types": []
   }
 }

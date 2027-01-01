@@ -3,9 +3,25 @@
   "version": "0.1.0-experimental",
   "private": true,
   "type": "module",
+  "license": "MIT",
   "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/thoon-dev/thoon-ts.git",
+    "directory": "packages/cordova"
+  },
+  "homepage": "https://docs.thoon.dev",
+  "bugs": {
+    "url": "https://github.com/thoon-dev/thoon-ts/issues"
+  },
+  "files": [
+    "dist"
+  ],
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
   },
   "scripts": {
     "typecheck": "bun check -b"

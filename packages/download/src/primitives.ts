@@ -18,12 +18,12 @@ import type {
   AttributionMode,
   AttributionPayload,
   ChangelogEntry,
-  ChangelogFeed,
+  ChangelogPage,
   DetectedClient,
-  DownloadAsset,
   DownloadResult,
   FetchLike,
-  GenericReleaseFeed,
+  ThoonAsset,
+  ThoonRelease,
 } from "./types";
 
 export type DownloadWidgetStatus =
@@ -59,7 +59,7 @@ export interface DownloadWidgetOptions {
 
 export interface DownloadWidgetState {
   status: DownloadWidgetStatus;
-  release: GenericReleaseFeed | null;
+  release: ThoonRelease | null;
   detected: DetectedClient | null;
   /**
    * The release has no installer that runs on this device, so none is preselected. The visitor can
@@ -130,11 +130,11 @@ async function fetchFeed(
   return response.status === 204 ? null : response.text();
 }
 
-function getInstallerAssets(state: DownloadWidgetState): DownloadAsset[] {
+function getInstallerAssets(state: DownloadWidgetState): ThoonAsset[] {
   return state.release?.assets.filter(isInstallerAsset) ?? [];
 }
 
-function getSelectedAsset(state: DownloadWidgetState): DownloadAsset | null {
+function getSelectedAsset(state: DownloadWidgetState): ThoonAsset | null {
   return state.release?.assets.find((a) => a.id === state.selectedAssetId) ?? null;
 }
 
@@ -280,7 +280,7 @@ export const downloadWidgetPrimitive = definePrimitive({
     };
 
     const runDownload = async (
-      asset: DownloadAsset,
+      asset: ThoonAsset,
       signal: AbortSignal,
     ): Promise<DownloadResult | null> => {
       const opts = context.options();
@@ -605,7 +605,7 @@ async function fetchChangelogPage(
   url: string,
   fetchImpl: FetchLike | undefined,
   signal: AbortSignal,
-): Promise<ChangelogFeed> {
+): Promise<ChangelogPage> {
   const body = await fetchFeed({ feedUrl: url, fetchImpl }, "Changelog", signal);
   signal.throwIfAborted();
   return parseChangelog(body ?? "");

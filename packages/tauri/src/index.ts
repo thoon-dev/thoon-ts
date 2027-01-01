@@ -1,6 +1,6 @@
 import type { ReportCrashOptions, ReportStartOptions, TelemetryResult, ThoonClient, ThoonSkew } from "@thoon-sdk/core";
-import { feedUrls, shouldRetryStatus } from "@thoon-sdk/core/feed";
-import { createCheckRunner, type ManagedResult, retryAsync, withDefaultTimers } from "@thoon-sdk/core/wrapper";
+import { type FeedUrlOptions, feedUrls, shouldRetryStatus } from "@thoon-sdk/core/feed";
+import { createCheckRunner, type ManagedResult, retryAsync, withDefaultTimers } from "@thoon-sdk/core/internal";
 
 /**
  * Connects the Tauri v2 updater plugin and Crash Guard. Nothing is imported from Tauri: pass in
@@ -100,7 +100,7 @@ type OfferState =
   /** `result` is of the installation that was running, or says that there is none. */
   | { status: "dismissed"; result: Promise<TauriInstallResult>; closed: Promise<void> };
 
-export function attachThoonTauriUpdater(options: ThoonTauriOptions): ThoonTauriUpdater {
+export function createThoonTauriUpdater(options: ThoonTauriOptions): ThoonTauriUpdater {
   const { check, client, installSource, onProgress } = options;
   const timers = withDefaultTimers(options);
 
@@ -217,13 +217,7 @@ export interface TauriUpdaterConfig {
  * `plugins.updater` for `tauri.conf.json`. The address is fixed when the app is built: the plugin's
  * JavaScript cannot change it. To switch channels in a running app, use `updater_builder()` in Rust.
  */
-export function tauriUpdaterConfig(options: {
-  org: string;
-  project: string;
-  channel?: string;
-  pubkey: string;
-  baseUrl?: string;
-}): TauriUpdaterConfig {
+export function tauriUpdaterConfig(options: FeedUrlOptions & { pubkey: string }): TauriUpdaterConfig {
   return {
     pubkey: options.pubkey,
     endpoints: [

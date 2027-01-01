@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { isRecord, parseJson } from "./json";
+import { createThoonClient, type ThoonClient, type ThoonClientOptions } from "./client";
+import { isRecord, parseJson } from "./errors";
 import type { KeyValueStorage } from "./storage";
 
 /**
@@ -79,4 +80,24 @@ export function detectInstallSource(
   }
   if (env.FLATPAK_ID && lower.startsWith("/app/")) return "flatpak";
   return MANAGED_PATHS.find(([, pattern]) => pattern.test(lower))?.[0] ?? null;
+}
+
+export interface NodeThoonClientOptions extends ThoonClientOptions {
+  /** Path to a JSON file used for `fileStorage` when `storage` is not provided. */
+  storagePath?: string;
+}
+
+/**
+ * Convenience factory for Node.js and Electron main processes.
+ * Defaults `platform` to `process.platform`, `arch` to `process.arch`,
+ * and creates `fileStorage(storagePath)` when `storagePath` is given.
+ */
+export function createNodeClient(options: NodeThoonClientOptions): ThoonClient {
+  const { storagePath, storage, platform = process.platform, arch = process.arch, ...rest } = options;
+  return createThoonClient({
+    ...rest,
+    platform,
+    arch,
+    storage: storage ?? (storagePath ? fileStorage(storagePath) : undefined),
+  });
 }

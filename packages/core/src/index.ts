@@ -1,4 +1,3 @@
-export { type InstallAttribution, readInstallAttribution } from "./attribution";
 export {
   type ChangelogOptions,
   createThoonClient,
@@ -11,7 +10,6 @@ export {
 } from "./client";
 export type { TelemetryResult } from "./crash-queue";
 export type { CrashMetadata } from "./crash-report";
-export { derivePrivacyDeviceId } from "./device-id";
 export { ThoonSdkError, type ThoonSdkErrorCode } from "./errors";
 export type {
   ChangelogEntry,
@@ -21,6 +19,8 @@ export type {
   ThoonSkew,
   ThoonSkewStatus,
 } from "./feed";
+export { type InstallAttribution, readInstallAttribution } from "./filename-attribution";
 export type { FetchLike } from "./http";
-export type { KeyValueStorage } from "./storage";
+export { derivePrivacyDeviceId, type KeyValueStorage } from "./storage";
+export { type FeedUrlOptions, type FeedUrls, feedUrls } from "./url";
 export { checkCompatibility, type Compatibility, compareVersions } from "./version";

@@ -1,8 +1,7 @@
-import { ThoonSdkError } from "./errors";
-import { isRecord, parseJson, textOrNull } from "./json";
+import { isRecord, parseJson, textOrNull, ThoonSdkError } from "./errors";
 import { isTrustedUrl } from "./url";
 
-export { shouldRetryStatus } from "./errors";
+export { isRecord, parseJson, shouldRetryStatus, textOrNull } from "./errors";
 export { type FeedUrlOptions, type FeedUrls, feedUrls, isTrustedUrl } from "./url";
 
 export interface ThoonAsset {
@@ -64,13 +63,22 @@ export interface ThoonSkew {
   /** The oldest version the project still supports. */
   minVersion: string;
   status: ThoonSkewStatus | null;
+  /** Whether the server offered an installable release (`X-Thoon-Offered: 1` / `0`). */
+  offered?: boolean | null;
 }
 
 export function readSkew(headers: Headers): ThoonSkew | null {
   const minVersion = headers.get("X-Thoon-Min-Version");
+  const rawOffered = headers.get("X-Thoon-Offered");
+  const offered = rawOffered === "1" ? true : rawOffered === "0" ? false : null;
+  if (!minVersion && offered === null) return null;
   if (!minVersion) return null;
   const status = headers.get("X-Thoon-Skew-Status");
-  return { minVersion, status: SKEW_STATUSES.find((known) => known === status) ?? null };
+  return {
+    minVersion,
+    status: SKEW_STATUSES.find((known) => known === status) ?? null,
+    ...(offered !== null ? { offered } : {}),
+  };
 }
 
 function invalid(what: string): ThoonSdkError {
@@ -144,7 +152,10 @@ export function parseChangelog(text: string): ChangelogPage {
               notes: textOrNull(release.notes),
               publishedAt: textOrNull(release.publishedAt),
               critical: release.critical === true,
-              url: textOrNull(release.url),
+              url: (() => {
+                const candidate = textOrNull(release.url);
+                return candidate && isTrustedUrl(candidate) ? candidate : null;
+              })(),
             },
           ]
         : [],

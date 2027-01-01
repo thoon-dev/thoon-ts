@@ -1,7 +1,6 @@
 import type { CrashReport } from "./crash-report";
-import { ThoonSdkError } from "./errors";
+import { isRecord, parseJson, ThoonSdkError } from "./errors";
 import type { RequestPolicy } from "./http";
-import { isRecord, parseJson } from "./json";
 import type { MaybePromise, SafeStorage } from "./storage";
 
 export type TelemetryResult =
