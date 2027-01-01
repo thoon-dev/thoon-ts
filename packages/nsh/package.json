@@ -1,6 +1,7 @@
 {
   "name": "@thoon-sdk/nsh",
   "version": "0.1.0-experimental",
+  "description": "Native Shell (nsh) updater and Crash Guard integration for Thoon.",
   "private": true,
   "type": "module",
   "license": "MIT",

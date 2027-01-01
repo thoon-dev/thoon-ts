@@ -1,6 +1,7 @@
 {
   "name": "@thoon-sdk/electron",
   "version": "0.1.0-experimental",
+  "description": "Electron auto-updater and Crash Guard integration for Thoon.",
   "private": true,
   "type": "module",
   "license": "MIT",

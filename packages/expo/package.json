@@ -1,6 +1,7 @@
 {
   "name": "@thoon-sdk/expo",
   "version": "0.1.0-experimental",
+  "description": "Expo and React Native OTA update integration for Thoon.",
   "private": true,
   "type": "module",
   "license": "MIT",

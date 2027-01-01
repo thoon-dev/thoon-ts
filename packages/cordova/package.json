@@ -1,6 +1,7 @@
 {
   "name": "@thoon-sdk/cordova",
   "version": "0.1.0-experimental",
+  "description": "Cordova and React Native CodePush update integration for Thoon.",
   "private": true,
   "type": "module",
   "license": "MIT",

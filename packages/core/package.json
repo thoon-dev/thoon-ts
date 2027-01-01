@@ -1,6 +1,7 @@
 {
   "name": "@thoon-sdk/core",
   "version": "0.1.0-experimental",
+  "description": "Zero-dependency Thoon update, changelog, and Crash Guard client for TypeScript and JavaScript.",
   "private": true,
   "type": "module",
   "license": "MIT",

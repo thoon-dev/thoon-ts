@@ -1,6 +1,7 @@
 {
   "name": "@thoon-sdk/capacitor",
   "version": "0.1.0-experimental",
+  "description": "Capacitor and Ionic live-update integration for Thoon.",
   "private": true,
   "type": "module",
   "license": "MIT",

@@ -1,6 +1,7 @@
 {
   "name": "@thoon-sdk/download",
   "version": "0.1.0-experimental",
+  "description": "Platform-aware download links, install attribution, and changelog widgets for Thoon.",
   "private": true,
   "type": "module",
   "license": "MIT",

@@ -1,6 +1,6 @@
 # Thoon SDK for TypeScript
 
-Update checks, download widgets and Crash Guard reports for apps that are published with [Thoon](https://docs.thoon.dev).
+Update checks, download widgets, and Crash Guard reports for desktop apps, CLIs, and mobile apps published with [Thoon](https://thoon.dev). Zero external runtime dependencies in `@thoon-sdk/core`.
 
 > [!WARNING]
 > Experimental, before v1. The API can still change. The packages are not on npm yet, so use them from a clone of this repository.
@@ -16,7 +16,7 @@ Update checks, download widgets and Crash Guard reports for apps that are publis
 | [`@thoon-sdk/expo`](packages/expo) | Expo and React Native | The `expo-updates` module |
 | [`@thoon-sdk/cordova`](packages/cordova) | Cordova and React Native CodePush | The CodePush plugin |
 
-The packages import nothing from the updaters they connect to. `@thoon-sdk/core` has no dependencies. The others depend on it, and `@thoon-sdk/download/widgets` has an optional peer dependency on `@ui-sdk/core`.
+The packages import nothing from the updaters they connect to. `@thoon-sdk/core` has zero external runtime dependencies. The other packages depend only on `@thoon-sdk/core`, and `@thoon-sdk/download/widgets` has an optional peer dependency on `@ui-sdk/core`.
 
 ## Core
 
@@ -30,7 +30,6 @@ const client = createThoonClient({
   currentVersion: "1.2.0",
   platform: "darwin",
   arch: "arm64",
-  baseUrl: "https://thoon-api.thoon.workers.dev",
 });
 
 const update = await client.checkUpdate();
@@ -38,7 +37,7 @@ if (update.status === "available") console.log(update.release.version, update.re
 await client.reportStart();
 ```
 
-`baseUrl` defaults to `https://api.thoon.dev`, which is not live yet. Until it is, set it to `https://thoon-api.thoon.workers.dev`. The other examples use this `client`.
+`baseUrl` defaults to `https://api.thoon.dev`. The examples below reuse this `client`.
 
 ## Electron
 
@@ -54,7 +53,6 @@ const client = createNodeClient({
   project: "desktop",
   channel: "stable",
   currentVersion: app.getVersion(),
-  baseUrl: "https://thoon-api.thoon.workers.dev",
   storagePath: join(app.getPath("userData"), "thoon.json"),
 });
 
@@ -113,7 +111,7 @@ import {
   type ThoonRelease,
 } from "@thoon-sdk/download";
 
-const response = await fetch("https://thoon-api.thoon.workers.dev/u/acme/desktop/ch/stable/generic.json");
+const response = await fetch("https://api.thoon.dev/u/acme/desktop/ch/stable/generic.json");
 const feed: ThoonRelease = await response.json();
 const asset = pickBestAsset(feed.assets, await detectClientPlatform());
 
@@ -190,7 +188,7 @@ bun test
 
 [Go](https://github.com/thoon-dev/thoon-go) · [Rust](https://github.com/thoon-dev/thoon-rs) · [Swift](https://github.com/thoon-dev/thoon-swift) · [Python](https://github.com/thoon-dev/thoon-python) · [.NET](https://github.com/thoon-dev/thoon-dotnet) · [Dart and Flutter](https://github.com/thoon-dev/thoon-dart) · [Java and Kotlin](https://github.com/thoon-dev/thoon-java) · [C++](https://github.com/thoon-dev/thoon-cpp)
 
-[Docs](https://docs.thoon.dev) · [CLI and GitHub Actions](https://github.com/thoon-dev/thoon) · [Examples](https://github.com/thoon-dev/examples)
+[Thoon](https://thoon.dev) · [Docs](https://docs.thoon.dev) · [CLI and GitHub Actions](https://github.com/thoon-dev/thoon) · [Examples](https://github.com/thoon-dev/examples)
 
 ## License
 

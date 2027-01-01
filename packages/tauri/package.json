@@ -1,6 +1,7 @@
 {
   "name": "@thoon-sdk/tauri",
   "version": "0.1.0-experimental",
+  "description": "Tauri v2 updater and Crash Guard integration for Thoon.",
   "private": true,
   "type": "module",
   "license": "MIT",
