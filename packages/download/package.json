@@ -27,7 +27,8 @@
     "./widgets": {
       "types": "./dist/widgets.d.ts",
       "import": "./dist/widgets.js"
-    }
+    },
+    "./download-worker.js": "./dist/download-worker.js"
   },
   "scripts": {
     "typecheck": "bun check -b"

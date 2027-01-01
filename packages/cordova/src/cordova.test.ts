@@ -183,4 +183,56 @@ describe("@thoon-sdk/cordova", () => {
     expect(await updater.checkNow()).toEqual({ status: "current" });
     expect(seenKey).toBe("dep_beta_123");
   });
+
+  test("does not report installed on UP_TO_DATE or UNKNOWN_ERROR and deduplicates concurrent install", async () => {
+    const { client } = makeClient();
+    const upToDate = await createThoonCordovaUpdater({
+      client,
+      codePush: {
+        checkForUpdate: async () => ({ appVersion: "1.4.0" }),
+        sync: async () => 0,
+        notifyApplicationReady: async () => {},
+      },
+    }).checkNow();
+    expect(upToDate.status).toBe("available");
+    if (upToDate.status === "available") {
+      expect(await upToDate.install()).toEqual({ status: "current", syncStatus: 0 });
+    }
+
+    const unknownErr = await createThoonCordovaUpdater({
+      client,
+      codePush: {
+        checkForUpdate: async () => ({ appVersion: "1.4.0" }),
+        sync: async () => 3,
+        notifyApplicationReady: async () => {},
+      },
+    }).checkNow();
+    expect(unknownErr.status).toBe("available");
+    if (unknownErr.status === "available") {
+      expect(await unknownErr.install()).toMatchObject({ status: "failed" });
+    }
+
+    let syncCalls = 0;
+    const concurrent = await createThoonCordovaUpdater({
+      client,
+      codePush: {
+        checkForUpdate: async () => ({ appVersion: "1.4.0" }),
+        sync: async () => {
+          syncCalls++;
+          await Promise.resolve();
+          return 1;
+        },
+        notifyApplicationReady: async () => {},
+      },
+    }).checkNow();
+    expect(concurrent.status).toBe("available");
+    if (concurrent.status === "available") {
+      const [a, b] = await Promise.all([concurrent.install(), concurrent.install()]);
+      expect([a, b]).toEqual([
+        { status: "installed", syncStatus: 1 },
+        { status: "installed", syncStatus: 1 },
+      ]);
+      expect(syncCalls).toBe(1);
+    }
+  });
 });

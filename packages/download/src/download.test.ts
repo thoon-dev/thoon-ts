@@ -890,4 +890,17 @@ describe("@ui-sdk/core primitives", () => {
       reason: null,
     });
   });
+
+  test("built dist/index.js references ./download-worker.js rather than .ts", async () => {
+    const { existsSync, readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const builtIndex = resolve(import.meta.dir, "../dist/index.js");
+    const builtWorker = resolve(import.meta.dir, "../dist/download-worker.js");
+    if (existsSync(builtIndex)) {
+      const content = readFileSync(builtIndex, "utf8");
+      expect(content).toContain("./download-worker.js");
+      expect(content).not.toContain("./download-worker.ts");
+      expect(existsSync(builtWorker)).toBe(true);
+    }
+  });
 });

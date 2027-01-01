@@ -1,6 +1,6 @@
 # Thoon SDK for TypeScript
 
-Update checks, download widgets and Crash Guard reports for apps that are published with [Thoon](https://thoon-docs.thoon.workers.dev).
+Update checks, download widgets and Crash Guard reports for apps that are published with [Thoon](https://docs.thoon.dev).
 
 > [!WARNING]
 > Experimental, before v1. The API can still change. The packages are not on npm yet, so use them from a clone of this repository.
@@ -85,7 +85,7 @@ if (update.status === "available" && (await update.install()).status === "instal
 
 - The address is fixed in `tauri.conf.json`. `tauriUpdaterConfig()` makes that part. Another channel needs `updater_builder()` in Rust.
 - `getSkewStatus()` and the `skew` of `checkUpdate()` work with the web view's `fetch` when `api.thoon.dev` is allowed (Thoon exposes both version headers via `Access-Control-Expose-Headers`). Pass `@tauri-apps/plugin-http`'s `fetch` as `fetchImpl` only if your app disables webview network access.
-- A Rust panic does not reach JavaScript. Report it from a panic hook, as in the [Rust recipe](https://thoon-docs.thoon.workers.dev/recipes/rust).
+- A Rust panic does not reach JavaScript. Report it from a panic hook, as in the [Rust recipe](https://docs.thoon.dev/recipes/rust).
 
 ## Native Shell
 
@@ -190,7 +190,7 @@ bun test
 
 [Go](https://github.com/thoon-dev/thoon-go) · [Rust](https://github.com/thoon-dev/thoon-rs) · [Swift](https://github.com/thoon-dev/thoon-swift) · [Python](https://github.com/thoon-dev/thoon-python) · [.NET](https://github.com/thoon-dev/thoon-dotnet) · [Dart and Flutter](https://github.com/thoon-dev/thoon-dart) · [Java and Kotlin](https://github.com/thoon-dev/thoon-java) · [C++](https://github.com/thoon-dev/thoon-cpp)
 
-[Docs](https://thoon-docs.thoon.workers.dev) · [CLI and GitHub Actions](https://github.com/thoon-dev/thoon) · [Examples](https://github.com/thoon-dev/examples)
+[Docs](https://docs.thoon.dev) · [CLI and GitHub Actions](https://github.com/thoon-dev/thoon) · [Examples](https://github.com/thoon-dev/examples)
 
 ## License
 

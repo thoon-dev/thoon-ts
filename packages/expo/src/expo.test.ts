@@ -159,4 +159,43 @@ describe("@thoon-sdk/expo", () => {
     expect([a, b]).toEqual([{ status: "current" }, { status: "current" }]);
     expect(calls).toBe(1);
   });
+
+  test("returns current when fetchUpdateAsync reports isNew: false and deduplicates concurrent install", async () => {
+    const { client } = makeClient();
+    const notNew = await createThoonExpoUpdater({
+      client,
+      updates: {
+        checkForUpdateAsync: async () => ({ isAvailable: true, manifest: { id: "u1" } }),
+        fetchUpdateAsync: async () => ({ isNew: false }),
+        reloadAsync: async () => {},
+      },
+    }).checkNow();
+    expect(notNew.status).toBe("available");
+    if (notNew.status === "available") {
+      expect(await notNew.install()).toEqual({ status: "current" });
+    }
+
+    let fetchCalls = 0;
+    const concurrent = await createThoonExpoUpdater({
+      client,
+      updates: {
+        checkForUpdateAsync: async () => ({ isAvailable: true, manifest: { id: "u2" } }),
+        fetchUpdateAsync: async () => {
+          fetchCalls++;
+          await Promise.resolve();
+          return { isNew: true, manifest: { id: "u2" } };
+        },
+        reloadAsync: async () => {},
+      },
+    }).checkNow();
+    expect(concurrent.status).toBe("available");
+    if (concurrent.status === "available") {
+      const [a, b] = await Promise.all([concurrent.install(), concurrent.install()]);
+      expect([a, b]).toEqual([
+        { status: "installed", manifestId: "u2" },
+        { status: "installed", manifestId: "u2" },
+      ]);
+      expect(fetchCalls).toBe(1);
+    }
+  });
 });

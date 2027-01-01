@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
@@ -64,6 +64,16 @@ for (const { pkg, entries, target = "browser" } of TARGETS) {
     console.error(`Build failed for @thoon-sdk/${pkg}:`);
     for (const log of result.logs) console.error(log);
     process.exit(1);
+  }
+  if (pkg === "download") {
+    const indexPath = join(outDir, "index.js");
+    const source = readFileSync(indexPath, "utf8");
+    const rewritten = source.replaceAll("./download-worker.ts", "./download-worker.js");
+    if (rewritten === source) {
+      console.error("Expected @thoon-sdk/download dist/index.js to reference ./download-worker.ts");
+      process.exit(1);
+    }
+    writeFileSync(indexPath, rewritten);
   }
 }
 

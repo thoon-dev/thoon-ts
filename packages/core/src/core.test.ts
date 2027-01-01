@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -9,6 +10,7 @@ import {
   normalizePlatform,
   parseChangelog,
   parseRelease,
+  readSkew,
   selectAsset,
   shouldRetryStatus,
 } from "./feed";
@@ -28,7 +30,7 @@ import {
   type ThoonClientOptions,
   ThoonSdkError,
 } from "./index";
-import { detectInstallSource, createNodeClient, fileStorage } from "./node";
+import { createNodeClient, detectInstallSource, downloadVerifiedToFile, fileStorage } from "./node";
 import { memoryStorage } from "./storage";
 import { createCheckRunner, retryAsync } from "./wrapper";
 
@@ -1111,5 +1113,164 @@ describe("Wave A hardening", () => {
     expect(calls[1]?.headers.get("Cookie")).toBeNull();
     expect(calls[1]?.headers.get("X-Device-Id")).toBeNull();
     expect(calls[1]?.headers.get("X-License-Key")).toBeNull();
+  });
+
+  test("follows 5 redirects and rejects 6th, HTTPS->HTTP downgrade, and userinfo@", async () => {
+    const fiveHops = setup([
+      () => empty(302, { Location: "https://api.thoon.dev/hop1" }),
+      () => empty(302, { Location: "https://api.thoon.dev/hop2" }),
+      () => empty(302, { Location: "https://api.thoon.dev/hop3" }),
+      () => empty(302, { Location: "https://api.thoon.dev/hop4" }),
+      () => empty(302, { Location: "https://api.thoon.dev/hop5" }),
+      () => empty(204),
+    ]);
+    expect(await fiveHops.client.checkUpdate({ retries: 0 })).toMatchObject({ status: "current" });
+    expect(fiveHops.calls).toHaveLength(6);
+
+    const sixHops = setup([
+      () => empty(302, { Location: "https://api.thoon.dev/hop1" }),
+      () => empty(302, { Location: "https://api.thoon.dev/hop2" }),
+      () => empty(302, { Location: "https://api.thoon.dev/hop3" }),
+      () => empty(302, { Location: "https://api.thoon.dev/hop4" }),
+      () => empty(302, { Location: "https://api.thoon.dev/hop5" }),
+      () => empty(302, { Location: "https://api.thoon.dev/hop6" }),
+      () => empty(204),
+    ]);
+    expect(await sixHops.client.checkUpdate({ retries: 0 })).toMatchObject({
+      status: "unreachable",
+      error: { code: "invalid_response" },
+    });
+
+    const downgrade = setup([() => empty(302, { Location: "http://127.0.0.1/downgrade" })]);
+    expect(await downgrade.client.checkUpdate({ retries: 0 })).toMatchObject({
+      status: "unreachable",
+      error: { code: "invalid_response" },
+    });
+
+    const userinfo = setup([() => empty(302, { Location: "https://user:pass@api.thoon.dev/secret" })]);
+    expect(await userinfo.client.checkUpdate({ retries: 0 })).toMatchObject({
+      status: "unreachable",
+      error: { code: "invalid_response" },
+    });
+  });
+
+  test("301/302 convert POST to GET while 307/308 preserve POST", async () => {
+    for (const status of [301, 302] as const) {
+      const { client, calls } = setup([
+        () => empty(status, { Location: "https://api.thoon.dev/redirected" }),
+        accepted,
+      ]);
+      await client.reportStart({ retries: 0 });
+      expect(calls[1]?.method).toBe("GET");
+      expect(calls[1]?.headers.get("Content-Type")).toBeNull();
+    }
+
+    for (const status of [307, 308] as const) {
+      const { client, calls } = setup([
+        () => empty(status, { Location: "https://api.thoon.dev/redirected" }),
+        accepted,
+      ]);
+      await client.reportStart({ retries: 0 });
+      expect(calls[1]?.method).toBe("POST");
+      expect(calls[1]?.headers.get("Content-Type")).toBe("application/json");
+    }
+  });
+
+  test("readSkew parses RFC 9110 comma-folded headers and X-Thoon-Offered alone", () => {
+    expect(
+      readSkew(
+        new Headers({
+          "X-Thoon-Min-Version": " 1.2.0, 1.2.0 ",
+          "X-Thoon-Skew-Status": "behind, behind",
+          "X-Thoon-Offered": "1, 1",
+        }),
+      ),
+    ).toEqual({ minVersion: "1.2.0", status: "behind", offered: true });
+
+    expect(readSkew(new Headers({ "X-Thoon-Offered": "0" }))).toEqual({
+      minVersion: null,
+      status: null,
+      offered: false,
+    });
+  });
+
+  test("getChangelog isolates ETags per page URL without clobbering", async () => {
+    const { client, calls } = setup([
+      () => json({ channel: "stable", releases: [{ id: "1", version: "2.0.0" }], nextCursor: "cur_2" }, { headers: { ETag: '"p1"' } }),
+      () => json({ channel: "stable", releases: [{ id: "2", version: "1.0.0" }], nextCursor: null }, { headers: { ETag: '"p2"' } }),
+      () => empty(304),
+      () => empty(304),
+    ]);
+    const p1 = await client.getChangelog({ limit: 1 });
+    const p2 = await client.getChangelog({ limit: 1, cursor: "cur_2" });
+    const p1Again = await client.getChangelog({ limit: 1 });
+    const p2Again = await client.getChangelog({ limit: 1, cursor: "cur_2" });
+    expect(p1Again).toEqual(p1);
+    expect(p2Again).toEqual(p2);
+    expect(calls[2]?.headers.get("If-None-Match")).toBe('"p1"');
+    expect(calls[3]?.headers.get("If-None-Match")).toBe('"p2"');
+  });
+
+  test("reportCrash scrubs home-directory usernames containing spaces", async () => {
+    const bodies: string[] = [];
+    const client = createThoonClient({
+      org: "acme",
+      project: "app",
+      currentVersion: "1.0.0",
+      fetchImpl: async (_url, init) => {
+        if (typeof init?.body === "string") bodies.push(init.body);
+        return accepted();
+      },
+    });
+    const err = new Error("Failed reading /Users/Jane Doe/Library/app.json and /home/John Smith/cfg");
+    err.stack = "Error: boom\n    at load (C:\\Users\\Jane Doe\\AppData\\app.js:10:2)";
+    await client.reportCrash({ error: err, retries: 0 });
+    expect(bodies[0]).not.toContain("Jane Doe");
+    expect(bodies[0]).not.toContain("John Smith");
+    expect(bodies[0]).toContain("~/Library/app.json");
+    expect(bodies[0]).toContain("~/cfg");
+  });
+
+  test("downloadVerifiedToFile verifies streaming SHA-256 and cleans up temp file on mismatch", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "thoon-dl-"));
+    try {
+      const payload = new TextEncoder().encode("verified binary payload");
+      const sha256 = createHash("sha256").update(payload).digest("hex");
+      const dest = join(folder, "nested", "app.bin");
+
+      const progress: number[] = [];
+      const res = await downloadVerifiedToFile(
+        { url: "https://api.thoon.dev/r/ast_1/app.bin", sha256, sizeBytes: payload.byteLength },
+        dest,
+        {
+          fetchImpl: async () => new Response(payload, { status: 200, headers: { "Content-Length": String(payload.byteLength) } }),
+          onProgress: ({ received }) => progress.push(received),
+        },
+      );
+      expect(res).toEqual({ path: dest, bytesWritten: payload.byteLength, sha256 });
+      expect(readFileSync(dest, "utf8")).toBe("verified binary payload");
+      expect(progress.at(-1)).toBe(payload.byteLength);
+
+      const badDest = join(folder, "bad.bin");
+      await expect(
+        downloadVerifiedToFile(
+          { url: "https://api.thoon.dev/r/ast_1/bad.bin", sha256: "0".repeat(64), sizeBytes: payload.byteLength },
+          badDest,
+          { fetchImpl: async () => new Response(payload, { status: 200 }) },
+        ),
+      ).rejects.toThrow(/Checksum mismatch/);
+      expect(existsSync(badDest)).toBe(false);
+      expect(readdirSync(folder).filter((f) => f.includes(".thoon-tmp-"))).toEqual([]);
+
+      await expect(
+        downloadVerifiedToFile(
+          { url: "http://evil.example/app.bin", sha256, sizeBytes: 10 },
+          badDest,
+          { fetchImpl: async () => new Response(payload, { status: 200 }) },
+        ),
+      ).rejects.toThrow(/trusted https/);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });

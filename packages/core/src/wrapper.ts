@@ -1,5 +1,7 @@
-/** Internal: what `@thoon-sdk/electron`, `@thoon-sdk/tauri` and `@thoon-sdk/nsh` share. */
+/** Internal: what `@thoon-sdk/electron`, `@thoon-sdk/tauri`, `@thoon-sdk/nsh` and mobile wrappers share. */
 import { shouldRetryStatus } from "./errors";
+
+export { createHttpClient, fetchPrivately, readTextBounded } from "./http";
 
 export interface Timers {
   random: () => number;

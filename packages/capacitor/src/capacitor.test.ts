@@ -201,4 +201,69 @@ describe("@thoon-sdk/capacitor", () => {
     ).toEqual({ status: "managed", source: "app-store" });
     expect(fetched).toBe(false);
   });
+
+  test("fails on 5xx, network error, invalid JSON, or untrusted http:// bundle URL and deduplicates concurrent install", async () => {
+    let downloadCalls = 0;
+    const adapter = fromCapgoUpdater({
+      download: async () => {
+        downloadCalls++;
+        await Promise.resolve();
+        return { id: "cap_140" };
+      },
+      next: async () => {},
+      set: async () => {},
+      notifyAppReady: async () => {},
+    });
+    const { client } = makeClient();
+
+    expect(
+      await createThoonCapacitorUpdater({
+        adapter,
+        client,
+        fetchImpl: async () => new Response("server error", { status: 503 }),
+      }).checkNow(),
+    ).toMatchObject({ status: "failed" });
+
+    expect(
+      await createThoonCapacitorUpdater({
+        adapter,
+        client,
+        fetchImpl: async () => {
+          throw new Error("network down");
+        },
+      }).checkNow(),
+    ).toMatchObject({ status: "failed" });
+
+    expect(
+      await createThoonCapacitorUpdater({
+        adapter,
+        client,
+        fetchImpl: async () => new Response("not-json", { status: 200 }),
+      }).checkNow(),
+    ).toMatchObject({ status: "failed" });
+
+    expect(
+      await createThoonCapacitorUpdater({
+        adapter,
+        client,
+        fetchImpl: async () =>
+          Response.json({ version: "1.4.0", url: "http://evil.example/bundle.zip" }, { status: 200 }),
+      }).checkNow(),
+    ).toMatchObject({ status: "failed" });
+
+    const ok = await createThoonCapacitorUpdater({
+      adapter,
+      client,
+      fetchImpl: async () => Response.json(CAPACITOR_RESPONSE, { status: 200 }),
+    }).checkNow();
+    expect(ok.status).toBe("available");
+    if (ok.status === "available") {
+      const [a, b] = await Promise.all([ok.install(), ok.install()]);
+      expect([a, b]).toEqual([
+        { status: "installed", bundleId: "cap_140" },
+        { status: "installed", bundleId: "cap_140" },
+      ]);
+      expect(downloadCalls).toBe(1);
+    }
+  });
 });

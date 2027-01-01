@@ -182,6 +182,10 @@ export function createThoonElectronUpdater(options: ThoonElectronOptions): Thoon
   };
 
   async function watchDownload(attached: AttachedState, download: Promise<unknown>): Promise<void> {
+    if (isDisposed()) {
+      await download.catch(() => {});
+      return;
+    }
     if (attached.download === "watched") {
       // Whoever watches repeats and reports a failure
       await download.catch(() => {});
@@ -205,10 +209,9 @@ export function createThoonElectronUpdater(options: ThoonElectronOptions): Thoon
         attached.check = "asking";
         return autoUpdater.checkForUpdates();
       });
-      if (!result) return { status: "inactive" };
+      if (!result || isDisposed()) return { status: "inactive" };
       const { downloadPromise, updateInfo } = result;
       if (downloadPromise) void watchDownload(attached, downloadPromise);
-      if (isDisposed()) return { status: "inactive" };
       return attached.check === "offered"
         ? { status: "available", version: updateInfo.version }
         : { status: "current" };
@@ -305,7 +308,9 @@ export function createThoonElectronUpdater(options: ThoonElectronOptions): Thoon
       return state.status === "unpackaged" ? { status: "disabled" } : client.reportStart();
     },
 
-    reportCrash: (given) => client.reportCrash(given),
+    async reportCrash(given) {
+      return state.status === "unpackaged" ? { status: "disabled" } : client.reportCrash(given);
+    },
 
     dispose() {
       state = { status: "disposed" };

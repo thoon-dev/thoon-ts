@@ -31,6 +31,7 @@ const MAX_SIGNATURE_CHARS = 128;
 /** Home folders have the user's name in them. */
 function withoutUserNames(text: string): string {
   return text
+    .replace(/\/(?:Users|home)\/[^/:\r\n]+(?=\/)/g, "~")
     .replace(/\/(?:Users|home)\/[^/\s:]+/g, "~")
     .replace(/\b[A-Za-z]:[\\/]+Users[\\/]+[^\\/:\r\n]+/gi, "~");
 }

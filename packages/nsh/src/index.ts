@@ -115,23 +115,30 @@ export function createThoonNshUpdater(options: ThoonNshOptions): ThoonNshUpdater
     download: (onProgress?: (progress: NshDownloadProgress) => void, opts?: { signal?: AbortSignal }) => Promise<void>,
     apply: (when: "restart" | "quit") => Promise<void>,
   ) {
-    return async (given: NshInstallOptions = {}): Promise<NshInstallResult> => {
-      const { when = "restart", onProgress, signal } = given;
-      const isCancelled = () => signal?.aborted === true;
-      if (isCancelled()) return { status: "cancelled" };
-      try {
-        await download(onProgress, { signal });
-      } catch (error) {
-        return isCancelled() ? { status: "cancelled" } : { status: "failed", stage: "download", error };
-      }
-      // The download may have finished before it noticed
-      if (isCancelled()) return { status: "cancelled" };
-      try {
-        await apply(when);
-        return { status: "installed" };
-      } catch (error) {
-        return { status: "failed", stage: "install", error };
-      }
+    let activeInstall: Promise<NshInstallResult> | undefined;
+    return (given: NshInstallOptions = {}): Promise<NshInstallResult> => {
+      if (activeInstall) return activeInstall;
+      activeInstall = (async (): Promise<NshInstallResult> => {
+        const { when = "restart", onProgress, signal } = given;
+        const isCancelled = () => signal?.aborted === true;
+        if (isCancelled()) return { status: "cancelled" };
+        try {
+          await download(onProgress, { signal });
+        } catch (error) {
+          return isCancelled() ? { status: "cancelled" } : { status: "failed", stage: "download", error };
+        }
+        // The download may have finished before it noticed
+        if (isCancelled()) return { status: "cancelled" };
+        try {
+          await apply(when);
+          return { status: "installed" };
+        } catch (error) {
+          return { status: "failed", stage: "install", error };
+        }
+      })().finally(() => {
+        activeInstall = undefined;
+      });
+      return activeInstall;
     };
   }
 

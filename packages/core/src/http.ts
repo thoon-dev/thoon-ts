@@ -86,7 +86,7 @@ function createTimeoutSignal(ms: number): { signal: AbortSignal; clear: () => vo
  * `fetch` sends custom headers on to wherever it is redirected and may follow unsafe schemes or
  * downgrades, so every request follows up to 5 redirects manually.
  */
-async function fetchPrivately(fetchImpl: FetchLike, url: string, init: RequestInit): Promise<Response> {
+export async function fetchPrivately(fetchImpl: FetchLike, url: string, init: RequestInit): Promise<Response> {
   let target = url;
   let current: RequestInit = { ...init, redirect: "manual" };
   for (let redirects = 0; ; redirects++) {
@@ -104,7 +104,12 @@ async function fetchPrivately(fetchImpl: FetchLike, url: string, init: RequestIn
     await response.body?.cancel().catch(() => {});
 
     const currentUrl = new URL(target);
-    const next = URL.canParse(location, target) ? new URL(location, target) : undefined;
+    let next: URL | undefined;
+    try {
+      next = new URL(location, target);
+    } catch {
+      next = undefined;
+    }
     if (
       redirects >= MAX_REDIRECTS ||
       !next ||
@@ -124,6 +129,40 @@ async function fetchPrivately(fetchImpl: FetchLike, url: string, init: RequestIn
     }
     target = next.href;
   }
+}
+
+export async function readTextBounded(response: Response, maxBytes = 1024 * 1024): Promise<string> {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    const text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      throw new ThoonSdkError("invalid_response", "Response body exceeds size limit");
+    }
+    return text;
+  }
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new ThoonSdkError("invalid_response", "Response body exceeds size limit");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
 }
 
 /** Sends a request with limited retries. Rejects only with a `ThoonSdkError`. */

@@ -1,13 +1,19 @@
-import type {
-  FetchLike,
-  ReportCrashOptions,
-  ReportStartOptions,
-  TelemetryResult,
-  ThoonClient,
+import {
+  type FetchLike,
+  type ReportCrashOptions,
+  type ReportStartOptions,
+  type TelemetryResult,
+  type ThoonClient,
   ThoonSdkError,
 } from "@thoon-sdk/core";
 import { feedUrls, isRecord, isTrustedUrl, parseJson, textOrNull } from "@thoon-sdk/core/feed";
-import { createCheckRunner, type ManagedResult } from "@thoon-sdk/core/internal";
+import {
+  createCheckRunner,
+  createHttpClient,
+  type ManagedResult,
+  readTextBounded,
+  withDefaultTimers,
+} from "@thoon-sdk/core/internal";
 
 /**
  * Connects Capacitor / Ionic (and Cordova-style) web bundle OTA updates with Thoon and Crash Guard.
@@ -152,31 +158,43 @@ export interface ThoonCapacitorUpdater {
 export function createThoonCapacitorUpdater(options: ThoonCapacitorOptions): ThoonCapacitorUpdater {
   const { adapter, client, channel, installSource, platform, versionBuild, versionOs } = options;
   const fetchImpl: FetchLike = options.fetchImpl ?? ((url, init) => fetch(url, init));
+  const request = createHttpClient({
+    fetchImpl,
+    ...withDefaultTimers({}),
+    now: Date.now,
+  });
   const manifestUrl = client.urls(channel).capacitorManifest;
 
-  async function install(
+  let activeInstall: Promise<CapacitorInstallResult> | undefined;
+
+  function install(
     bundle: CapacitorBundle,
     given: CapacitorInstallOptions = {},
   ): Promise<CapacitorInstallResult> {
-    const { when = "next" } = given;
-    let downloaded: { id: string };
-    try {
-      downloaded = await adapter.download(bundle);
-    } catch (error) {
-      return { status: "failed", stage: "download", error };
-    }
-    try {
-      await (when === "reload"
-        ? adapter.setAndReload(downloaded.id)
-        : adapter.setNext(downloaded.id));
-      return { status: "installed", bundleId: downloaded.id };
-    } catch (error) {
-      return { status: "failed", stage: "apply", error };
-    }
+    if (activeInstall) return activeInstall;
+    activeInstall = (async (): Promise<CapacitorInstallResult> => {
+      const { when = "next" } = given;
+      let downloaded: { id: string };
+      try {
+        downloaded = await adapter.download(bundle);
+      } catch (error) {
+        return { status: "failed", stage: "download", error };
+      }
+      try {
+        await (when === "reload"
+          ? adapter.setAndReload(downloaded.id)
+          : adapter.setNext(downloaded.id));
+        return { status: "installed", bundleId: downloaded.id };
+      } catch (error) {
+        return { status: "failed", stage: "apply", error };
+      }
+    })().finally(() => {
+      activeInstall = undefined;
+    });
+    return activeInstall;
   }
 
   async function runCheck(): Promise<CapacitorUpdateCheck> {
-    let response: Response;
     try {
       const headers = await client.getRequestHeaders();
       const deviceId = headers["X-Device-Id"];
@@ -188,60 +206,73 @@ export function createThoonCapacitorUpdater(options: ThoonCapacitorOptions): Tho
         ...(versionOs ? { version_os: versionOs } : {}),
         ...(channel ?? client.channel ? { channel: (channel ?? client.channel)! } : {}),
       };
-      response = await fetchImpl(manifestUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          ...headers,
+      return await request<CapacitorUpdateCheck>({
+        url: manifestUrl,
+        policy: { retries: 0, timeoutMs: 10_000 },
+        accept: [204, 426],
+        init: {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            ...headers,
+          },
+          body: JSON.stringify(body),
         },
-        body: JSON.stringify(body),
+        read: async (response) => {
+          if (response.status === 204) return { status: "current" };
+          const text = await readTextBounded(response);
+          const payload = parseJson(text);
+
+          if (response.status === 426) {
+            const error = isRecord(payload) && isRecord(payload.error) ? payload.error : {};
+            const details = isRecord(error.details) ? error.details : {};
+            return {
+              status: "manual_update_required",
+              minimumVersion: textOrNull(details.minimumVersion) ?? client.currentVersion,
+              latestVersion: textOrNull(details.latestVersion) ?? client.currentVersion,
+              notes: textOrNull(details.notes),
+            };
+          }
+
+          if (!isRecord(payload)) {
+            return {
+              status: "failed",
+              error: new ThoonSdkError("invalid_response", "Invalid Capacitor update manifest"),
+            };
+          }
+          const version = textOrNull(payload.version);
+          const url = textOrNull(payload.url);
+          if (!version && !url) return { status: "current" };
+          if (!version || !url || !isTrustedUrl(url)) {
+            return {
+              status: "failed",
+              error: new ThoonSdkError("invalid_response", "Untrusted or incomplete Capacitor bundle URL"),
+            };
+          }
+
+          const sha256 = textOrNull(payload.checksum) ?? textOrNull(payload.sha256);
+          const bundle: CapacitorBundle = {
+            id: textOrNull(payload.releaseId) ?? textOrNull(payload.id) ?? version,
+            version,
+            url,
+            sha256,
+          };
+          return {
+            status: "available",
+            version,
+            bundleId: bundle.id,
+            url: bundle.url,
+            sha256: bundle.sha256 ?? null,
+            notes: textOrNull(payload.notes),
+            critical: payload.critical === true,
+            install: (given) => install(bundle, given),
+          };
+        },
       });
     } catch (error) {
       return { status: "failed", error: error instanceof Error ? error : new Error(String(error)) };
     }
-
-    if (response.status === 204) return { status: "current" };
-    const text = await response.text().catch(() => "");
-    const payload = parseJson(text);
-
-    if (response.status === 426) {
-      const error = isRecord(payload) && isRecord(payload.error) ? payload.error : {};
-      const details = isRecord(error.details) ? error.details : {};
-      return {
-        status: "manual_update_required",
-        minimumVersion: textOrNull(details.minimumVersion) ?? client.currentVersion,
-        latestVersion: textOrNull(details.latestVersion) ?? client.currentVersion,
-        notes: textOrNull(details.notes),
-      };
-    }
-
-    if (!response.ok) {
-      return { status: "failed", error: new Error(`Capacitor update check failed with HTTP ${response.status}`) };
-    }
-
-    if (!isRecord(payload)) return { status: "current" };
-    const version = textOrNull(payload.version);
-    const url = textOrNull(payload.url);
-    if (!version || !url || !isTrustedUrl(url)) return { status: "current" };
-
-    const sha256 = textOrNull(payload.checksum) ?? textOrNull(payload.sha256);
-    const bundle: CapacitorBundle = {
-      id: textOrNull(payload.releaseId) ?? textOrNull(payload.id) ?? version,
-      version,
-      url,
-      sha256,
-    };
-    return {
-      status: "available",
-      version,
-      bundleId: bundle.id,
-      url: bundle.url,
-      sha256: bundle.sha256 ?? null,
-      notes: textOrNull(payload.notes),
-      critical: payload.critical === true,
-      install: (given) => install(bundle, given),
-    };
   }
 
   return {

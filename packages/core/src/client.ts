@@ -331,6 +331,28 @@ export function createThoonClient(options: ThoonClientOptions): ThoonClient {
   }
 
   const checks = new Map<string, Promise<UpdateCheck>>();
+  const MAX_ETAG_CACHE_ENTRIES = 64;
+  const changelogCache = new Map<string, { etag: string; body: string }>();
+
+  function getCachedChangelog(url: string): { etag: string; body: string } | null {
+    const hit = changelogCache.get(url);
+    if (!hit) return null;
+    // Refresh LRU position
+    changelogCache.delete(url);
+    changelogCache.set(url, hit);
+    return hit;
+  }
+
+  function setCachedChangelog(url: string, etag: string, body: string): void {
+    const trimmed = etag.trim();
+    if (!trimmed) return;
+    if (changelogCache.has(url)) changelogCache.delete(url);
+    else if (changelogCache.size >= MAX_ETAG_CACHE_ENTRIES) {
+      const oldest = changelogCache.keys().next().value;
+      if (oldest !== undefined) changelogCache.delete(oldest);
+    }
+    changelogCache.set(url, { etag: trimmed, body });
+  }
 
   // ---- Reports -------------------------------------------------------------
 
@@ -431,7 +453,7 @@ export function createThoonClient(options: ThoonClientOptions): ThoonClient {
     channel: buildChannel,
 
     checkUpdate({ channel, ...limits } = {}) {
-      const key = channel ?? "";
+      const key = channel ?? buildChannel ?? "";
       let check = checks.get(key);
       if (!check) {
         check = fetchUpdate(channel, toPolicy(limits)).finally(() => checks.delete(key));
@@ -482,15 +504,21 @@ export function createThoonClient(options: ThoonClientOptions): ThoonClient {
       });
       const url = `${urlsFor(channel).base}/changelog.json${query.size > 0 ? `?${query}` : ""}`;
       const cacheKey = storageKey(`changelog:${channel ?? buildChannel ?? ""}`);
-      const rawCached = await storage.get(cacheKey);
-      const parsedCache = rawCached === null ? undefined : parseJson(rawCached);
-      const cached =
-        isRecord(parsedCache) &&
-        parsedCache.url === url &&
-        typeof parsedCache.body === "string" &&
-        typeof parsedCache.etag === "string"
-          ? { etag: parsedCache.etag, body: parsedCache.body }
-          : null;
+      let cached = getCachedChangelog(url);
+      if (!cached) {
+        const rawCached = await storage.get(cacheKey);
+        const parsedCache = rawCached === null ? undefined : parseJson(rawCached);
+        if (
+          isRecord(parsedCache) &&
+          parsedCache.url === url &&
+          typeof parsedCache.body === "string" &&
+          typeof parsedCache.etag === "string" &&
+          parsedCache.etag.trim()
+        ) {
+          cached = { etag: parsedCache.etag.trim(), body: parsedCache.body };
+          setCachedChangelog(url, cached.etag, cached.body);
+        }
+      }
       return request({
         url,
         init: {
@@ -511,8 +539,11 @@ export function createThoonClient(options: ThoonClientOptions): ThoonClient {
           }
           const body = await response.text();
           const page = parseChangelog(body);
-          const etag = response.headers.get("ETag");
-          if (etag) await storage.set(cacheKey, JSON.stringify({ url, etag, body }));
+          const etag = response.headers.get("ETag")?.trim();
+          if (etag) {
+            setCachedChangelog(url, etag, body);
+            await storage.set(cacheKey, JSON.stringify({ url, etag, body }));
+          }
           return page;
         },
       });

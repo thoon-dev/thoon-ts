@@ -49,6 +49,7 @@ export interface ThoonCordovaOptions {
 
 export type CordovaInstallResult =
   | { status: "installed"; syncStatus: number }
+  | { status: "current"; syncStatus: number }
   | { status: "failed"; error: unknown };
 
 export type CordovaUpdateCheck =
@@ -79,14 +80,27 @@ export interface ThoonCordovaUpdater {
 export function createThoonCordovaUpdater(options: ThoonCordovaOptions): ThoonCordovaUpdater {
   const { codePush, client, deploymentKey, installSource } = options;
   const manifestUrl = client.urls().codepushManifest;
+  let activeInstall: Promise<CordovaInstallResult> | undefined;
 
-  async function install(given?: CodePushSyncOptions): Promise<CordovaInstallResult> {
-    try {
-      const syncStatus = await codePush.sync(given);
-      return { status: "installed", syncStatus };
-    } catch (error) {
-      return { status: "failed", error };
-    }
+  function install(given?: CodePushSyncOptions): Promise<CordovaInstallResult> {
+    if (activeInstall) return activeInstall;
+    activeInstall = (async (): Promise<CordovaInstallResult> => {
+      try {
+        const syncStatus = await codePush.sync(given);
+        // CodePush SyncStatus: 0 = UP_TO_DATE, 1 = UPDATE_INSTALLED, 2 = UPDATE_IGNORED, 3 = UNKNOWN_ERROR
+        if (syncStatus === 1) return { status: "installed", syncStatus };
+        if (syncStatus === 0) return { status: "current", syncStatus };
+        return {
+          status: "failed",
+          error: new Error(`CodePush sync did not install update (status ${syncStatus})`),
+        };
+      } catch (error) {
+        return { status: "failed", error };
+      }
+    })().finally(() => {
+      activeInstall = undefined;
+    });
+    return activeInstall;
   }
 
   async function runCheck(): Promise<CordovaUpdateCheck> {

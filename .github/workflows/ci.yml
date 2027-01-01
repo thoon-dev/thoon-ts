@@ -4,20 +4,33 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run build
@@ -25,18 +38,30 @@ jobs:
       - name: Verify built ESM artifacts under Node.js
         run: |
           node -e '
-            import("./packages/core/dist/index.js").then(async (core) => {
-              const node = await import("./packages/core/dist/node.js");
-              if (typeof core.createThoonClient !== "function") throw new Error("missing createThoonClient");
-              if (typeof node.createNodeClient !== "function") throw new Error("missing createNodeClient");
-              await import("./packages/electron/dist/index.js");
-              await import("./packages/tauri/dist/index.js");
-              await import("./packages/nsh/dist/index.js");
-              await import("./packages/capacitor/dist/index.js");
-              await import("./packages/cordova/dist/index.js");
-              await import("./packages/expo/dist/index.js");
-              await import("./packages/download/dist/index.js");
-            });
+            import { readdirSync, readFileSync } from "node:fs";
+            import { join, resolve } from "node:path";
+            import { pathToFileURL } from "node:url";
+
+            const pkgDirs = readdirSync("packages", { withFileTypes: true })
+              .filter((d) => d.isDirectory())
+              .map((d) => d.name)
+              .sort();
+            if (pkgDirs.length === 0) throw new Error("No packages found");
+
+            for (const dir of pkgDirs) {
+              const pkgJson = JSON.parse(readFileSync(join("packages", dir, "package.json"), "utf8"));
+              const mainExport = pkgJson.exports?.["."];
+              const entry = typeof mainExport === "string" ? mainExport : mainExport?.import;
+              if (!entry) throw new Error(`Missing "." import export in packages/${dir}/package.json`);
+              const mod = await import(pathToFileURL(resolve("packages", dir, entry)).href);
+              if (dir === "core" && typeof mod.createThoonClient !== "function") {
+                throw new Error("missing createThoonClient");
+              }
+            }
+            const nodeMod = await import(pathToFileURL(resolve("packages/core/dist/node.js")).href);
+            if (typeof nodeMod.createNodeClient !== "function") throw new Error("missing createNodeClient");
+            if (typeof nodeMod.downloadVerifiedToFile !== "function") throw new Error("missing downloadVerifiedToFile");
+            console.log(`Verified ${pkgDirs.length} package ESM entrypoints + @thoon-sdk/core/node.`);
           '
       - name: Verify package tarballs
         run: |

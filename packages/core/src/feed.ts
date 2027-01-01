@@ -60,20 +60,25 @@ export type ThoonSkewStatus = (typeof SKEW_STATUSES)[number];
 
 /** What the project's version policy says about this version. A hint to show, never a reason to stop. */
 export interface ThoonSkew {
-  /** The oldest version the project still supports. */
-  minVersion: string;
+  /** The oldest version the project still supports, or `null` if only `offered` was returned. */
+  minVersion: string | null;
   status: ThoonSkewStatus | null;
   /** Whether the server offered an installable release (`X-Thoon-Offered: 1` / `0`). */
   offered?: boolean | null;
 }
 
+function firstHeaderToken(raw: string | null): string | null {
+  if (!raw) return null;
+  const first = raw.split(",")[0]?.trim() ?? "";
+  return first || null;
+}
+
 export function readSkew(headers: Headers): ThoonSkew | null {
-  const minVersion = headers.get("X-Thoon-Min-Version");
-  const rawOffered = headers.get("X-Thoon-Offered");
+  const minVersion = firstHeaderToken(headers.get("X-Thoon-Min-Version"));
+  const rawOffered = firstHeaderToken(headers.get("X-Thoon-Offered"));
   const offered = rawOffered === "1" ? true : rawOffered === "0" ? false : null;
   if (!minVersion && offered === null) return null;
-  if (!minVersion) return null;
-  const status = headers.get("X-Thoon-Skew-Status");
+  const status = firstHeaderToken(headers.get("X-Thoon-Skew-Status"));
   return {
     minVersion,
     status: SKEW_STATUSES.find((known) => known === status) ?? null,

@@ -72,24 +72,31 @@ export interface ThoonExpoUpdater {
 export function createThoonExpoUpdater(options: ThoonExpoOptions): ThoonExpoUpdater {
   const { updates, client, installSource } = options;
   const manifestUrl = client.urls().expoManifest;
+  let activeInstall: Promise<ExpoInstallResult> | undefined;
 
-  async function install(given: ExpoInstallOptions = {}): Promise<ExpoInstallResult> {
-    const { when = "next" } = given;
-    let fetched: ExpoUpdateFetchResultLike;
-    try {
-      fetched = await updates.fetchUpdateAsync();
-    } catch (error) {
-      return { status: "failed", stage: "fetch", error };
-    }
-    if (!fetched.isNew) return { status: "current" };
-    if (when === "reload") {
+  function install(given: ExpoInstallOptions = {}): Promise<ExpoInstallResult> {
+    if (activeInstall) return activeInstall;
+    activeInstall = (async (): Promise<ExpoInstallResult> => {
+      const { when = "next" } = given;
+      let fetched: ExpoUpdateFetchResultLike;
       try {
-        await updates.reloadAsync();
+        fetched = await updates.fetchUpdateAsync();
       } catch (error) {
-        return { status: "failed", stage: "reload", error };
+        return { status: "failed", stage: "fetch", error };
       }
-    }
-    return { status: "installed", manifestId: fetched.manifest?.id ?? null };
+      if (!fetched.isNew) return { status: "current" };
+      if (when === "reload") {
+        try {
+          await updates.reloadAsync();
+        } catch (error) {
+          return { status: "failed", stage: "reload", error };
+        }
+      }
+      return { status: "installed", manifestId: fetched.manifest?.id ?? null };
+    })().finally(() => {
+      activeInstall = undefined;
+    });
+    return activeInstall;
   }
 
   async function runCheck(): Promise<ExpoUpdateCheck> {

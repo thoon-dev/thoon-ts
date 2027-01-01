@@ -72,7 +72,11 @@ export type TauriUpdateCheck =
 export interface ThoonTauriUpdater {
   /** Never rejects. Calls at the same time share one check. */
   checkNow(): Promise<TauriUpdateCheck>;
-  /** `null` unless the client was made with the `fetch` of Tauri's HTTP plugin. See the README. */
+  /**
+   * What the version policy says, without counting as an update check. Works with webview `fetch`
+   * when `api.thoon.dev` is allowed (Thoon exposes skew headers via CORS). Pass `@tauri-apps/plugin-http`'s
+   * `fetch` as `fetchImpl` only if webview network access is disabled.
+   */
   getSkewStatus(): Promise<ThoonSkew | null>;
   /** Call it once the first screen works. */
   reportStart(options?: ReportStartOptions): Promise<TelemetryResult>;
